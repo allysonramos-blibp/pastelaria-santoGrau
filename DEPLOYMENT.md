@@ -1,39 +1,33 @@
-# 🚀 Guia de Deploy: Render + Neon PostgreSQL + Vercel
+# Guia de Deploy: Um Minuto — Recursos Pedagógicos
 
-Este guia ensina como colocar o **Pastelaria Santo Grau** no ar com sincronização em nuvem e PWA no celular:
-- **Banco de Dados:** Neon (PostgreSQL Serverless)
+Este guia ensina como colocar a loja **Um Minuto** no ar com sincronização em nuvem e PWA:
+- **Banco de Dados:** Neon (PostgreSQL Serverless) ou fallback JSON local
 - **Servidor & API:** Render (Node.js Express nativo)
-- **PWA / Frontend:** Integrado no mesmo servidor ou no Vercel
+- **Frontend & PWA:** React + Vite integrado ao mesmo servidor
 
 ---
 
-## 🔒 PARTE 1: Banco de Dados Neon (PostgreSQL)
+## PARTE 1: Banco de Dados Neon (PostgreSQL)
 
 1. Acesse **[neon.tech](https://neon.tech)** e entre na sua conta.
-2. No seu projeto, localize a seção **"Connection string"** no dashboard.
-3. Se você recebeu o alerta de segurança do Neon:
-   - Vá na aba **Roles / Users** do projeto no Neon.
-   - Clique em **"Reset password"** para gerar uma nova senha segura.
-4. Copie a Connection String (formato `postgresql://...`). Guarde-a para usar no Render.
-
-> ⚠️ **IMPORTANTE DE SEGURANÇA:** Nunca cole a senha do banco diretamente no código do GitHub. Utilize sempre as **Environment Variables (Variáveis de Ambiente)** do painel do Render!
+2. Copie a **Connection string** (`postgresql://...`) do seu projeto.
+3. Nunca cole a senha do banco no GitHub — use sempre as variáveis de ambiente do Render.
 
 ---
 
-## ⚡ PARTE 2: Publicar no Render
+## PARTE 2: Publicar no Render
 
-1. No **[render.com](https://render.com)**, clique em **"New +"** > **"Web Service"**.
-2. Conecte seu repositório GitHub.
-3. Configure os campos no Render:
-   - **Name:** `pastelaria-santo-grau`
-   - **Root Directory:** *(Deixe totalmente em branco ou vazio)* ⚠️ **Não digite `backend-spring-boot` aqui! Os arquivos estão na raiz do projeto.**
+1. No **[render.com](https://render.com)**, clique em **New + > Web Service** e conecte seu repositório.
+2. Configure:
+   - **Name:** `um-minuto-pedagogico`
+   - **Root Directory:** *(deixe em branco)*
    - **Environment / Runtime:** `Node`
    - **Build Command:** `npm install --legacy-peer-deps && npm run build`
    - **Start Command:** `npm start`
-4. Em **Environment Variables (Variáveis de Ambiente)**, adicione:
-   - **Key:** `DATABASE_URL`
-   - **Value:** Sua connection string do Neon (`postgresql://...`)
-   - **Key:** `NODE_ENV`
-   - **Value:** `production`
-5. Clique em **"Save Changes"** (ou crie o serviço) e depois em **"Manual Deploy" > "Deploy latest commit"**.
-6. O Render subirá o servidor Node.js com o cardápio, pedidos e sincronização com o Neon!
+3. Em **Environment Variables**, adicione:
+   - `DATABASE_URL`: sua connection string do Neon
+   - `JWT_SECRET`: uma chave aleatória forte
+   - `ADMIN_DEFAULT_PASSWORD`: senha inicial do administrador
+   - `MANAGER_DEFAULT_PASSWORD`: senha inicial da gerente
+   - `NODE_ENV`: `production`
+4. Clique em **Manual Deploy > Deploy latest commit**.

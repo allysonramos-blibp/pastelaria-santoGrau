@@ -1,6 +1,6 @@
 {
-  "name": "Pastelaria Santo Grau - Cardápio & Gestão",
-  "description": "Sistema completo para pastelaria com PWA instalável no celular, cardápio digital via QR Code, gestão KDS e sincronização de dados.",
+  "name": "Um Minuto — Recursos Pedagógicos",
+  "description": "Loja digital de materiais pedagógicos em PDF para Educação Infantil, Educação Especial e Ensino Fundamental. Download automático, Clube de Assinatura e área exclusiva para professoras.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

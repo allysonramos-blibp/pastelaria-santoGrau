@@ -1,317 +1,197 @@
-import { MenuItem, ExtraOption, StoreSettings, Order, OrderStatus } from '../types';
+import {
+  AuthUser,
+  ContactMessage,
+  Coupon,
+  CustomerRecord,
+  DigitalOrder,
+  OrderStatus,
+  Product,
+  StoreSettings,
+  SyncBundle,
+} from '../types';
 import { authService } from './auth';
 
-export interface SyncBundle {
-  products: MenuItem[];
-  deletedIds: string[];
-  extras: ExtraOption[];
-  settings: StoreSettings;
-  orders: Order[];
-}
-
-function getAuthHeaders(): HeadersInit {
-  const token = authService.getAuthToken();
-  const headers: Record<string, string> = {
+function authHeaders(extra: Record<string, string> = {}): HeadersInit {
+  const token = authService.getToken();
+  return {
     'Content-Type': 'application/json',
-    Accept: 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
   };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-  return headers;
 }
 
-export async function testBackendConnection(
-  baseUrl: string = '/api'
-): Promise<{ success: boolean; message: string; latencyMs?: number }> {
-  const startTime = Date.now();
-  try {
-    const cleanUrl = baseUrl.replace(/\/$/, '');
-    const targetUrl = cleanUrl.endsWith('/api') ? `${cleanUrl}/health` : `${cleanUrl}/api/health`;
-    const response = await fetch(targetUrl, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
+async function handleJson<T>(res: Response): Promise<T> {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error((data as { error?: string })?.error || `Erro HTTP ${res.status}`);
+  }
+  return data as T;
+}
+
+export const apiService = {
+  async getSyncBundle(): Promise<SyncBundle> {
+    const res = await fetch('/api/sync');
+    return handleJson<SyncBundle>(res);
+  },
+
+  async getProducts(): Promise<Product[]> {
+    const res = await fetch('/api/products');
+    return handleJson<Product[]>(res);
+  },
+
+  async saveProduct(product: Partial<Product>): Promise<Product> {
+    const isUpdate = Boolean(product.id);
+    const url = isUpdate ? `/api/products/${product.id}` : '/api/products';
+    const res = await fetch(url, {
+      method: isUpdate ? 'PUT' : 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(product),
     });
-    const latency = Date.now() - startTime;
-    if (response.ok) {
-      return {
-        success: true,
-        message: `Servidor online (${response.status} OK)`,
-        latencyMs: latency,
-      };
-    }
-    return {
-      success: false,
-      message: `Servidor respondeu com status ${response.status}`,
-      latencyMs: latency,
-    };
-  } catch {
-    return {
-      success: false,
-      message: 'Falha ao comunicar com o servidor.',
-    };
-  }
-}
-
-export const api = {
-  // Full authoritative server sync
-  async syncCatalog(): Promise<SyncBundle | null> {
-    try {
-      const res = await fetch('/api/sync', {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      return {
-        products: Array.isArray(data.products) ? data.products : [],
-        deletedIds: Array.isArray(data.deletedProductIds) ? data.deletedProductIds : [],
-        extras: Array.isArray(data.extras) ? data.extras : [],
-        settings: data.settings || null,
-        orders: Array.isArray(data.orders) ? data.orders : [],
-      };
-    } catch {
-      return null;
-    }
+    return handleJson<Product>(res);
   },
 
-  async resetServerDemoData(): Promise<SyncBundle | null> {
-    try {
-      const res = await fetch('/api/reset', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      if (data?.bundle) {
-        return {
-          products: data.bundle.products || [],
-          deletedIds: data.bundle.deletedProductIds || [],
-          extras: data.bundle.extras || [],
-          settings: data.bundle.settings || null,
-          orders: data.bundle.orders || [],
-        };
-      }
-      return null;
-    } catch {
-      return null;
-    }
+  async deleteProduct(id: string): Promise<void> {
+    const res = await fetch(`/api/products/${id}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    await handleJson(res);
   },
 
-  // Products
-  async getProducts(): Promise<MenuItem[] | null> {
-    try {
-      const res = await fetch('/api/products', {
-        method: 'GET',
-        headers: getAuthHeaders(),
-      });
-      if (!res.ok) return null;
-      return await res.json();
-    } catch {
-      return null;
-    }
+  async getCoupons(): Promise<Coupon[]> {
+    const res = await fetch('/api/coupons', { headers: authHeaders() });
+    return handleJson<Coupon[]>(res);
   },
 
-  async saveProduct(product: MenuItem): Promise<MenuItem> {
-    try {
-      const res = await fetch('/api/products', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(product),
-      });
-      if (typeof BroadcastChannel !== 'undefined') {
-        const ch = new BroadcastChannel('pastelaria_sync');
-        ch.postMessage({ type: 'SYNC_NOW' });
-        ch.close();
-      }
-      if (res.ok) return await res.json();
-    } catch (e) {
-      console.warn('Erro ao salvar produto no servidor:', e);
-    }
-    return product;
+  async validateCoupon(
+    code: string,
+    subtotal: number
+  ): Promise<{ valid: boolean; coupon?: Coupon; error?: string }> {
+    const res = await fetch('/api/coupons/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, subtotal }),
+    });
+    return handleJson(res);
   },
 
-  async saveProductsBulk(products: MenuItem[], replaceAll: boolean = false): Promise<MenuItem[]> {
-    try {
-      const res = await fetch('/api/products/bulk', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ items: products, replaceAll }),
-      });
-      if (typeof BroadcastChannel !== 'undefined') {
-        const ch = new BroadcastChannel('pastelaria_sync');
-        ch.postMessage({ type: 'SYNC_NOW' });
-        ch.close();
-      }
-      if (res.ok) {
-        const data = await res.json();
-        return data.products || products;
-      }
-    } catch (e) {
-      console.warn('Erro ao salvar produtos em lote no servidor:', e);
-    }
-    return products;
+  async saveCoupon(coupon: Partial<Coupon>): Promise<Coupon> {
+    const res = await fetch('/api/coupons', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(coupon),
+    });
+    return handleJson<Coupon>(res);
   },
 
-  async deleteProduct(productId: string): Promise<boolean> {
-    try {
-      const res = await fetch(`/api/products/${encodeURIComponent(productId)}`, {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      });
-      if (typeof BroadcastChannel !== 'undefined') {
-        const ch = new BroadcastChannel('pastelaria_sync');
-        ch.postMessage({ type: 'SYNC_NOW' });
-        ch.close();
-      }
-      return res.ok;
-    } catch (e) {
-      console.warn('Erro ao deletar produto no servidor:', e);
-      return false;
-    }
+  async deleteCoupon(id: string): Promise<void> {
+    const res = await fetch(`/api/coupons/${id}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    await handleJson(res);
   },
 
-  async updateAvailability(productId: string, available: boolean): Promise<boolean> {
-    try {
-      const res = await fetch(`/api/products/${encodeURIComponent(productId)}/availability`, {
-        method: 'PATCH',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ available }),
-      });
-      if (typeof BroadcastChannel !== 'undefined') {
-        const ch = new BroadcastChannel('pastelaria_sync');
-        ch.postMessage({ type: 'SYNC_NOW' });
-        ch.close();
-      }
-      return res.ok;
-    } catch {
-      return false;
-    }
+  async createOrder(
+    payload: Record<string, unknown>
+  ): Promise<{ order: DigitalOrder; customer?: AuthUser | null; token?: string | null }> {
+    const res = await fetch('/api/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return handleJson(res);
   },
 
-  // Extras
-  async saveExtra(extra: ExtraOption): Promise<ExtraOption> {
-    try {
-      const res = await fetch('/api/extras', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(extra),
-      });
-      if (typeof BroadcastChannel !== 'undefined') {
-        const ch = new BroadcastChannel('pastelaria_sync');
-        ch.postMessage({ type: 'SYNC_NOW' });
-        ch.close();
-      }
-      if (res.ok) return await res.json();
-    } catch (e) {
-      console.warn('Erro ao salvar adicional:', e);
-    }
-    return extra;
+  async getOrders(): Promise<DigitalOrder[]> {
+    const res = await fetch('/api/orders', { headers: authHeaders() });
+    return handleJson<DigitalOrder[]>(res);
   },
 
-  async deleteExtra(extraId: string): Promise<boolean> {
-    try {
-      const res = await fetch(`/api/extras/${encodeURIComponent(extraId)}`, {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      });
-      if (typeof BroadcastChannel !== 'undefined') {
-        const ch = new BroadcastChannel('pastelaria_sync');
-        ch.postMessage({ type: 'SYNC_NOW' });
-        ch.close();
-      }
-      return res.ok;
-    } catch {
-      return false;
-    }
+  async getMyOrders(): Promise<DigitalOrder[]> {
+    const res = await fetch('/api/my-orders', { headers: authHeaders() });
+    return handleJson<DigitalOrder[]>(res);
   },
 
-  // Store Settings
-  async saveSettings(settings: StoreSettings): Promise<StoreSettings> {
-    try {
-      const res = await fetch('/api/settings', {
-        method: 'PUT',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(settings),
-      });
-      if (typeof BroadcastChannel !== 'undefined') {
-        const ch = new BroadcastChannel('pastelaria_sync');
-        ch.postMessage({ type: 'SYNC_NOW' });
-        ch.close();
-      }
-      if (res.ok) return await res.json();
-    } catch (e) {
-      console.warn('Erro ao salvar configurações:', e);
-    }
-    return settings;
+  async updateOrderStatus(id: string, status: OrderStatus): Promise<DigitalOrder> {
+    const res = await fetch(`/api/orders/${id}/status`, {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: JSON.stringify({ status }),
+    });
+    return handleJson<DigitalOrder>(res);
   },
 
-  // Orders
-  async getOrders(): Promise<Order[] | null> {
-    try {
-      const res = await fetch('/api/orders', {
-        method: 'GET',
-        headers: getAuthHeaders(),
-      });
-      if (!res.ok) return null;
-      return await res.json();
-    } catch {
-      return null;
-    }
+  async activateSubscription(
+    plan: 'mensal' | 'anual'
+  ): Promise<{ success: boolean; user: AuthUser; token: string }> {
+    const res = await fetch('/api/subscriptions/activate', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ plan }),
+    });
+    return handleJson(res);
   },
 
-  async createOrder(order: Order): Promise<Order> {
-    try {
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(order),
-      });
-      if (typeof BroadcastChannel !== 'undefined') {
-        const ch = new BroadcastChannel('pastelaria_sync');
-        ch.postMessage({ type: 'SYNC_NOW' });
-        ch.close();
-      }
-      if (res.ok) return await res.json();
-    } catch (e) {
-      console.warn('Erro ao enviar pedido:', e);
-    }
-    return order;
+  async getMessages(): Promise<ContactMessage[]> {
+    const res = await fetch('/api/messages', { headers: authHeaders() });
+    return handleJson<ContactMessage[]>(res);
   },
 
-  async updateOrder(orderId: string, updates: Partial<Order>): Promise<boolean> {
-    try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
-        method: 'PUT',
-        headers: getAuthHeaders(),
-        body: JSON.stringify(updates),
-      });
-      if (typeof BroadcastChannel !== 'undefined') {
-        const ch = new BroadcastChannel('pastelaria_sync');
-        ch.postMessage({ type: 'SYNC_NOW' });
-        ch.close();
-      }
-      return res.ok;
-    } catch {
-      return false;
-    }
+  async sendMessage(payload: {
+    name: string;
+    contact: string;
+    text: string;
+  }): Promise<ContactMessage> {
+    const res = await fetch('/api/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return handleJson<ContactMessage>(res);
   },
 
-  async updateOrderStatus(orderId: string, status: OrderStatus): Promise<boolean> {
-    try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
-        method: 'PATCH',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ status }),
-      });
-      if (typeof BroadcastChannel !== 'undefined') {
-        const ch = new BroadcastChannel('pastelaria_sync');
-        ch.postMessage({ type: 'SYNC_NOW' });
-        ch.close();
-      }
-      return res.ok;
-    } catch {
-      return false;
-    }
+  async getCustomers(): Promise<CustomerRecord[]> {
+    const res = await fetch('/api/customers', { headers: authHeaders() });
+    return handleJson<CustomerRecord[]>(res);
+  },
+
+  async saveSettings(settings: Partial<StoreSettings>): Promise<StoreSettings> {
+    const res = await fetch('/api/settings', {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify(settings),
+    });
+    return handleJson<StoreSettings>(res);
+  },
+
+  async getUsers(): Promise<AuthUser[]> {
+    const res = await fetch('/api/users', { headers: authHeaders() });
+    return handleJson<AuthUser[]>(res);
+  },
+
+  async saveUser(user: Partial<AuthUser> & { password?: string }): Promise<AuthUser> {
+    const res = await fetch('/api/users', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(user),
+    });
+    return handleJson<AuthUser>(res);
+  },
+
+  async deleteUser(id: string): Promise<void> {
+    const res = await fetch(`/api/users/${id}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    await handleJson(res);
+  },
+
+  async resetDemoData(): Promise<{ success: boolean; bundle: SyncBundle }> {
+    const res = await fetch('/api/reset', {
+      method: 'POST',
+      headers: authHeaders(),
+    });
+    return handleJson(res);
   },
 };

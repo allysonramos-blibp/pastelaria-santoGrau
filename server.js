@@ -11,187 +11,184 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const distDir = path.join(__dirname, 'dist');
 
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
 
 app.use((req, res, next) => {
   res.header('Access-Control-Allow-Origin', '*');
   res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
   res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
-  if (req.method === 'OPTIONS') {
-    return res.sendStatus(200);
-  }
+  if (req.method === 'OPTIONS') return res.sendStatus(200);
   next();
 });
 
-// 1. Health check endpoint
+function requireStaff(req, res, next) {
+  const user = verifyAuthToken(req.headers['authorization'] || '');
+  if (!user || (user.role !== 'ADMIN' && user.role !== 'GERENTE')) {
+    return res.status(403).json({ error: 'Acesso restrito à administração.' });
+  }
+  req.user = user;
+  next();
+}
+
+function requireAuth(req, res, next) {
+  const user = verifyAuthToken(req.headers['authorization'] || '');
+  if (!user) {
+    return res.status(401).json({ error: 'Faça login para continuar.' });
+  }
+  req.user = user;
+  next();
+}
+
+// Health
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'UP', service: 'Pastelaria Santo Grau API', time: new Date().toISOString() });
+  res.json({ status: 'UP', service: 'Um Minuto API', time: new Date().toISOString() });
 });
 
-// 2. Full Multi-Device Sync Bundle
+// Public store sync bundle (NO sensitive user/order data!)
 app.get('/api/sync', (_req, res) => {
   res.json(serverDb.getSyncBundle());
 });
 
-// 3. Reset Demo Data
-app.post('/api/reset', (_req, res) => {
-  const bundle = serverDb.resetDemoData();
-  res.json({ success: true, bundle });
-});
-
-// 4. Products API
+// Products
 app.get('/api/products', (_req, res) => {
   res.json(serverDb.getProducts());
 });
 
-app.post('/api/products', (req, res) => {
-  const product = req.body;
-  if (!product || !product.id || !product.name) {
-    return res.status(400).json({ error: 'Produto inválido' });
+app.post('/api/products', requireStaff, (req, res) => {
+  if (!req.body?.name) return res.status(400).json({ error: 'Nome do recurso é obrigatório.' });
+  res.status(201).json(serverDb.saveProduct(req.body));
+});
+
+app.put('/api/products/:id', requireStaff, (req, res) => {
+  res.json(serverDb.saveProduct({ ...req.body, id: req.params.id }));
+});
+
+app.delete('/api/products/:id', requireStaff, (req, res) => {
+  serverDb.deleteProduct(req.params.id);
+  res.json({ success: true });
+});
+
+// Coupons
+app.get('/api/coupons', requireStaff, (_req, res) => {
+  res.json(serverDb.getCoupons());
+});
+
+app.post('/api/coupons/validate', (req, res) => {
+  const { code, subtotal } = req.body || {};
+  res.json(serverDb.validateCoupon(code, Number(subtotal) || 0));
+});
+
+app.post('/api/coupons', requireStaff, (req, res) => {
+  if (!req.body?.code) return res.status(400).json({ error: 'Código do cupom é obrigatório.' });
+  res.status(201).json(serverDb.saveCoupon(req.body));
+});
+
+app.delete('/api/coupons/:id', requireStaff, (req, res) => {
+  serverDb.deleteCoupon(req.params.id);
+  res.json({ success: true });
+});
+
+// Orders
+app.get('/api/orders', requireStaff, (_req, res) => {
+  res.json(serverDb.getOrders());
+});
+
+app.get('/api/my-orders', requireAuth, (req, res) => {
+  if (req.user.role === 'ADMIN' || req.user.role === 'GERENTE') {
+    return res.json(serverDb.getOrders());
   }
-  const saved = serverDb.saveProduct(product);
-  res.json(saved);
+  res.json(serverDb.getCustomerOrders(req.user.email));
 });
 
-app.put('/api/products/:id', (req, res) => {
-  const product = { ...req.body, id: req.params.id };
-  const saved = serverDb.saveProduct(product);
-  res.json(saved);
+app.post('/api/orders', (req, res) => {
+  const body = req.body || {};
+  if (!body.customerEmail || !Array.isArray(body.items) || body.items.length === 0) {
+    return res.status(400).json({ error: 'E-mail e itens do pedido são obrigatórios.' });
+  }
+  const result = serverDb.createOrder(body);
+  res.status(201).json(result);
 });
 
-app.post('/api/products/bulk', (req, res) => {
-  const list = Array.isArray(req.body) ? req.body : req.body?.items || [];
-  const replaceAll = Boolean(req.body?.replaceAll || req.body?.replace || req.query?.replace === 'true');
-  const saved = serverDb.saveProductsBulk(list, replaceAll);
-  res.json({ success: true, count: saved.length, products: saved, replaced: replaceAll });
+app.patch('/api/orders/:id/status', requireStaff, (req, res) => {
+  const updated = serverDb.updateOrderStatus(req.params.id, req.body?.status);
+  if (!updated) return res.status(404).json({ error: 'Pedido não encontrado.' });
+  res.json(updated);
 });
 
-app.delete('/api/products/:id', (req, res) => {
-  const { id } = req.params;
-  const ok = serverDb.deleteProduct(id);
-  res.json({ success: ok, deletedId: id });
+// Customer subscription activation
+app.post('/api/subscriptions/activate', requireAuth, (req, res) => {
+  const updated = serverDb.activateSubscription(req.user.id, req.body?.plan || 'mensal');
+  if (!updated) return res.status(404).json({ error: 'Cliente não encontrado.' });
+  const token = createAuthToken(updated);
+  res.json({ success: true, user: updated, token });
 });
 
-app.patch('/api/products/:id/availability', (req, res) => {
-  const { id } = req.params;
-  const { available } = req.body;
-  const ok = serverDb.updateAvailability(id, !!available);
-  res.json({ success: ok });
+// Messages (WhatsApp / Contact)
+app.get('/api/messages', requireStaff, (_req, res) => {
+  res.json(serverDb.getMessages());
 });
 
-app.get('/api/deleted-products', (_req, res) => {
-  res.json({ deletedProductIds: serverDb.getDeletedProductIds() });
+app.post('/api/messages', (req, res) => {
+  if (!req.body?.text) return res.status(400).json({ error: 'Mensagem vazia.' });
+  res.status(201).json(serverDb.saveMessage(req.body));
 });
 
-// 5. Extras API
-app.get('/api/extras', (_req, res) => {
-  res.json(serverDb.getExtras());
-});
-
-app.post('/api/extras', (req, res) => {
-  const saved = serverDb.saveExtra(req.body);
-  res.json(saved);
-});
-
-app.delete('/api/extras/:id', (req, res) => {
-  const ok = serverDb.deleteExtra(req.params.id);
-  res.json({ success: ok });
-});
-
-// 6. Store Settings API
+// Settings
 app.get('/api/settings', (_req, res) => {
   res.json(serverDb.getSettings());
 });
 
-app.put('/api/settings', (req, res) => {
-  const saved = serverDb.saveSettings(req.body);
-  res.json(saved);
+app.put('/api/settings', requireStaff, (req, res) => {
+  res.json(serverDb.saveSettings(req.body || {}));
 });
 
-app.post('/api/settings', (req, res) => {
-  const saved = serverDb.saveSettings(req.body);
-  res.json(saved);
+// Customers list (admin only)
+app.get('/api/customers', requireStaff, (_req, res) => {
+  res.json(serverDb.getCustomers());
 });
 
-// 7. Orders API
-app.get('/api/orders', (_req, res) => {
-  res.json(serverDb.getOrders());
-});
-
-app.post('/api/orders', (req, res) => {
-  const order = req.body;
-  if (!order || !order.id) {
-    return res.status(400).json({ error: 'Pedido inválido' });
-  }
-  const saved = serverDb.createOrder(order);
-  res.json(saved);
-});
-
-app.patch('/api/orders/:id/status', (req, res) => {
-  const { id } = req.params;
-  const { status } = req.body;
-  const ok = serverDb.updateOrderStatus(id, status);
-  res.json({ success: ok });
-});
-
-app.put('/api/orders/:id', (req, res) => {
-  const { id } = req.params;
-  const updated = serverDb.updateOrder(id, req.body);
-  res.json({ success: !!updated, order: updated });
-});
-
-// 8. Users & Authentication API
+// Auth
 app.post('/api/auth/login', (req, res) => {
-  const { username, password } = req.body;
+  const { username, password } = req.body || {};
   const user = serverDb.getUserByCredentials(username, password);
   if (!user) {
-    return res.status(401).json({ error: 'Usuário ou senha incorretos. Verifique os dados informados.' });
+    return res.status(401).json({ error: 'Usuário, e-mail ou senha incorretos.' });
   }
   const token = createAuthToken(user);
   res.json({ success: true, token, user });
 });
 
-app.get('/api/auth/me', (req, res) => {
-  const authHeader = req.headers['authorization'] || '';
-  const user = verifyAuthToken(authHeader);
-  if (!user) {
-    return res.status(401).json({ error: 'Sessão inválida ou expirada.' });
-  }
-  res.json({ success: true, user });
+app.post('/api/auth/register', (req, res) => {
+  const result = serverDb.registerCustomer(req.body || {});
+  if (result.error) return res.status(400).json({ error: result.error });
+  const token = createAuthToken(result.user);
+  res.status(201).json({ success: true, token, user: result.user });
 });
 
-app.get('/api/users', (_req, res) => {
+app.get('/api/auth/me', requireAuth, (req, res) => {
+  res.json({ success: true, user: req.user });
+});
+
+// Staff management
+app.get('/api/users', requireStaff, (_req, res) => {
   res.json(serverDb.getUsers());
 });
 
-app.post('/api/users', (req, res) => {
-  const { id, name, username, password, role } = req.body;
-  if (!name || !username) {
+app.post('/api/users', requireStaff, (req, res) => {
+  if (!req.body?.name || !req.body?.username) {
     return res.status(400).json({ error: 'Nome e usuário são obrigatórios.' });
   }
-  const saved = serverDb.saveUser({
-    id: id || `usr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-    name: name.trim(),
-    username: username.trim().toLowerCase(),
-    password: password || '123',
-    role: role || 'GERENTE',
-    createdAt: new Date().toISOString(),
-  });
-  res.status(201).json(saved);
+  res.status(201).json(serverDb.saveUser(req.body));
 });
 
-app.put('/api/users/:id', (req, res) => {
-  const updated = serverDb.updateUser(req.params.id, req.body);
-  if (!updated) {
-    return res.status(404).json({ error: 'Usuário não encontrado.' });
-  }
-  res.json(updated);
+app.delete('/api/users/:id', requireStaff, (req, res) => {
+  serverDb.deleteUser(req.params.id);
+  res.json({ success: true });
 });
 
-app.delete('/api/users/:id', (req, res) => {
-  const { id } = req.params;
-  const ok = serverDb.deleteUser(id);
-  res.json({ success: ok });
+// Reset demo catalog
+app.post('/api/reset', requireStaff, (_req, res) => {
+  res.json({ success: true, bundle: serverDb.resetDemoData() });
 });
 
 // Static frontend serving
@@ -202,10 +199,10 @@ if (fs.existsSync(distDir)) {
   });
 } else {
   app.get('*', (_req, res) => {
-    res.send('<h1>Pastelaria Santo Grau</h1><p>Frontend em desenvolvimento ou execute "npm run build".</p>');
+    res.send('<h1>Um Minuto — Recursos Pedagógicos</h1><p>Execute "npm run build" para gerar a versão de produção.</p>');
   });
 }
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Servidor rodando com sucesso na porta ${PORT}`);
+  console.log(`Servidor Um Minuto rodando na porta ${PORT}`);
 });

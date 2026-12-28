@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: pastelaria-santo-grau
+    name: um-minuto-pedagogico
     runtime: node
     plan: free
     region: ohio

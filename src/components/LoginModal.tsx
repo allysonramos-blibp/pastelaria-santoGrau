@@ -1,167 +1,214 @@
 import React, { useState } from 'react';
-import { authService, AuthUser } from '../services/auth';
-import {
-  Lock,
-  User,
-  Eye,
-  EyeOff,
-  ShieldCheck,
-  X,
-  ArrowRight,
-  AlertCircle,
-  Utensils,
-} from 'lucide-react';
+import { Eye, EyeOff, Lock, UserPlus, X } from 'lucide-react';
+import { AuthUser } from '../types';
+import { authService } from '../services/auth';
+import { OFFICIAL_LOGO_URL } from '../data/initialData';
 
 interface LoginModalProps {
-  isOpen: boolean;
+  open: boolean;
   onClose: () => void;
-  onLoginSuccess: (user: AuthUser) => void;
+  onSuccess: (user: AuthUser) => void;
 }
 
-export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLoginSuccess }) => {
-  const [username, setUsername] = useState('');
+export const LoginModal: React.FC<LoginModalProps> = ({ open, onClose, onSuccess }) => {
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [name, setName] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState('');
 
-  if (!isOpen) return null;
+  if (!open) return null;
 
-  const handleLoginSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setError('');
     setLoading(true);
-
     try {
-      const result = await authService.login(username, password);
-      if (result.success && result.user) {
-        setUsername('');
+      if (mode === 'login') {
+        const res = await authService.login(identifier, password);
+        if (!res.success || !res.user) {
+          setError(res.error || 'Credenciais inválidas.');
+          return;
+        }
+        setIdentifier('');
         setPassword('');
-        onLoginSuccess(result.user);
-        onClose();
+        onSuccess(res.user);
       } else {
-        setError(result.message || 'Usuário ou senha incorretos.');
+        const res = await authService.register({
+          name: name.trim(),
+          email: identifier.trim(),
+          whatsapp: whatsapp.trim(),
+          password,
+        });
+        if (!res.success || !res.user) {
+          setError(res.error || 'Não foi possível cadastrar sua conta.');
+          return;
+        }
+        setName('');
+        setIdentifier('');
+        setWhatsapp('');
+        setPassword('');
+        onSuccess(res.user);
       }
-    } catch {
-      setError('Erro de comunicação com o servidor. Tente novamente.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/75 backdrop-blur-xs overflow-y-auto">
-      <div
-        className="relative w-full max-w-md card-3d rounded-3xl overflow-hidden text-stone-900 my-auto animate-in fade-in zoom-in-95 duration-200"
-        role="dialog"
-        aria-modal="true"
-      >
-        {/* 3D Header Stage */}
-        <div className="hero-3d px-6 py-7 text-white text-center relative border-0 rounded-none">
-          <button
-            onClick={onClose}
-            className="absolute top-4 right-4 p-2 rounded-xl bg-black/25 hover:bg-black/40 text-white transition-colors cursor-pointer"
-            aria-label="Fechar"
-          >
-            <X className="w-4 h-4" />
-          </button>
-
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-300 shadow-[0_5px_0_0_#78350f,0_10px_20px_rgba(0,0,0,0.35)] flex items-center justify-center mx-auto mb-3">
-            <Lock className="w-6 h-6 text-stone-950" />
-          </div>
-
-          <h3 className="text-xl font-black font-heading tracking-tight">
-            Acesso Restrito da Equipe
-          </h3>
-          <p className="text-xs text-amber-100/90 mt-1 max-w-xs mx-auto">
-            Autenticação criptografada no servidor para gerência, cozinha e PDV
-          </p>
-        </div>
-
-        {/* Informative notice for customers */}
-        <div className="p-3 bg-amber-50 border-b border-amber-200/80 px-5 flex items-center gap-2.5 text-xs text-amber-950">
-          <Utensils className="w-4 h-4 text-amber-700 shrink-0" />
-          <span>
-            <strong>Clientes:</strong> Não é necessário login para ver o cardápio e fazer pedidos.
-          </span>
-        </div>
-
-        <form onSubmit={handleLoginSubmit} className="p-6 space-y-4">
-          {error && (
-            <div className="p-3.5 rounded-2xl bg-red-50 border-2 border-red-200 text-red-900 text-xs font-medium flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-              <span>{error}</span>
+    <div className="fixed inset-0 z-50 bg-purple-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border-2 border-purple-200 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <img
+              src={OFFICIAL_LOGO_URL}
+              alt="Um Minuto"
+              className="w-12 h-12 rounded-2xl object-cover border border-purple-200"
+            />
+            <div>
+              <h2 className="font-display font-bold text-xl text-purple-950">
+                {mode === 'login' ? 'Acessar Conta' : 'Criar Conta'}
+              </h2>
+              <p className="text-xs text-purple-600 font-semibold">
+                {mode === 'login'
+                  ? 'Clientes, assinantes Clube e equipe Um Minuto'
+                  : 'Cadastre-se para salvar seus materiais e downloads'}
+              </p>
             </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-xl text-purple-700 hover:bg-purple-50"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Mode toggle */}
+        <div className="grid grid-cols-2 bg-purple-50 p-1 rounded-2xl border border-purple-100">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('login');
+              setError('');
+            }}
+            className={`py-2 rounded-xl text-xs font-bold transition-all ${
+              mode === 'login'
+                ? 'bg-white text-purple-900 shadow-xs'
+                : 'text-purple-600 hover:text-purple-900'
+            }`}
+          >
+            Entrar
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('register');
+              setError('');
+            }}
+            className={`py-2 rounded-xl text-xs font-bold transition-all ${
+              mode === 'register'
+                ? 'bg-white text-purple-900 shadow-xs'
+                : 'text-purple-600 hover:text-purple-900'
+            }`}
+          >
+            Criar conta
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3">
+          {mode === 'register' && (
+            <>
+              <div>
+                <label className="text-xs font-bold text-purple-800 block mb-1">
+                  Nome completo
+                </label>
+                <input
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Ex.: Professora Ana"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 text-sm outline-none focus:border-purple-600"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-purple-800 block mb-1">
+                  WhatsApp
+                </label>
+                <input
+                  value={whatsapp}
+                  onChange={(e) => setWhatsapp(e.target.value)}
+                  placeholder="(11) 99999-9999"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 text-sm outline-none focus:border-purple-600"
+                />
+              </div>
+            </>
           )}
 
           <div>
-            <label className="block text-xs font-bold text-stone-700 mb-1.5">
-              Usuário de Acesso
+            <label className="text-xs font-bold text-purple-800 block mb-1">
+              {mode === 'login' ? 'E-mail ou usuário' : 'E-mail'}
             </label>
-            <div className="relative">
-              <User className="w-4 h-4 text-stone-400 absolute left-3.5 top-3.5" />
-              <input
-                type="text"
-                autoComplete="username"
-                autoCapitalize="none"
-                autoCorrect="off"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Digite seu usuário cadastrado"
-                className="w-full pl-10 pr-4 py-3 rounded-xl input-3d text-sm font-semibold text-stone-900 placeholder:text-stone-400 placeholder:font-normal"
-                required
-              />
-            </div>
+            <input
+              type={mode === 'register' ? 'email' : 'text'}
+              required
+              autoComplete="username"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder={mode === 'login' ? 'seuemail@exemplo.com' : 'voce@exemplo.com'}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 text-sm outline-none focus:border-purple-600"
+            />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-stone-700 mb-1.5">
-              Senha
-            </label>
+            <label className="text-xs font-bold text-purple-800 block mb-1">Senha</label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-3.5" />
               <input
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
+                type={showPass ? 'text' : 'password'}
+                required
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Digite sua senha"
-                className="w-full pl-10 pr-10 py-3 rounded-xl input-3d text-sm font-semibold text-stone-900 placeholder:text-stone-400 placeholder:font-normal"
-                required
+                className="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-purple-200 text-sm outline-none focus:border-purple-600"
               />
               <button
                 type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-3 text-stone-400 hover:text-stone-700 cursor-pointer p-0.5"
-                tabIndex={-1}
+                onClick={() => setShowPass((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-purple-600"
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
           </div>
 
-          <div className="pt-2">
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl btn-3d-amber font-bold text-sm cursor-pointer disabled:opacity-50"
-            >
-              {loading ? (
-                <span>Validando acesso seguro...</span>
-              ) : (
-                <>
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Entrar no Painel da Pastelaria</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
-          </div>
+          {error && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-bold text-red-700">
+              {error}
+            </div>
+          )}
 
-          <p className="text-[11px] text-center text-stone-500 pt-1">
-            Novos membros da equipe e senhas são gerenciados pelo administrador em{' '}
-            <strong className="text-stone-700">Configurações &rarr; Equipe</strong>.
-          </p>
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full btn-purple font-bold text-sm py-3 rounded-xl flex items-center justify-center gap-2"
+          >
+            {mode === 'login' ? (
+              <>
+                <Lock className="w-4 h-4 text-yellow-300" />
+                {loading ? 'Entrando...' : 'Entrar'}
+              </>
+            ) : (
+              <>
+                <UserPlus className="w-4 h-4 text-yellow-300" />
+                {loading ? 'Criando conta...' : 'Cadastrar e entrar'}
+              </>
+            )}
+          </button>
         </form>
       </div>
     </div>

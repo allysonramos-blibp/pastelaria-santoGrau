@@ -6,9 +6,7 @@ export function viteApiPlugin() {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const url = req.url || '';
-        if (!url.startsWith('/api')) {
-          return next();
-        }
+        if (!url.startsWith('/api')) return next();
 
         const readBody = () =>
           new Promise((resolve) => {
@@ -25,213 +23,171 @@ export function viteApiPlugin() {
             });
           });
 
+        const send = (status, payload) => {
+          res.statusCode = status;
+          res.end(JSON.stringify(payload));
+        };
+
         res.setHeader('Content-Type', 'application/json');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
         res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
 
-        if (req.method === 'OPTIONS') {
-          res.statusCode = 200;
-          return res.end();
-        }
+        if (req.method === 'OPTIONS') return send(200, {});
 
-        const [pathOnly, queryString = ''] = url.split('?');
+        const [pathOnly] = url.split('?');
         const parts = pathOnly.split('/');
+        const authUser = verifyAuthToken(req.headers['authorization'] || '');
+        const isStaff = authUser && (authUser.role === 'ADMIN' || authUser.role === 'GERENTE');
 
         try {
-          // 1. Health Check
           if (pathOnly === '/api/health' && req.method === 'GET') {
-            return res.end(
-              JSON.stringify({ status: 'UP', service: 'Pastelaria Santo Grau API', time: new Date().toISOString() })
-            );
+            return send(200, { status: 'UP', service: 'Um Minuto API', time: new Date().toISOString() });
           }
 
-          // 2. Full Server Sync Bundle
           if (pathOnly === '/api/sync' && req.method === 'GET') {
-            return res.end(JSON.stringify(serverDb.getSyncBundle()));
+            return send(200, serverDb.getSyncBundle());
           }
 
-          // 3. Reset Demo Data
-          if (pathOnly === '/api/reset' && req.method === 'POST') {
-            const bundle = serverDb.resetDemoData();
-            return res.end(JSON.stringify({ success: true, bundle }));
-          }
-
-          // 4. Products API
           if (pathOnly === '/api/products') {
-            if (req.method === 'GET') {
-              return res.end(JSON.stringify(serverDb.getProducts()));
-            }
+            if (req.method === 'GET') return send(200, serverDb.getProducts());
             if (req.method === 'POST') {
+              if (!isStaff) return send(403, { error: 'Acesso restrito.' });
               const body = await readBody();
-              const saved = serverDb.saveProduct(body);
-              return res.end(JSON.stringify(saved));
+              if (!body?.name) return send(400, { error: 'Nome obrigatório.' });
+              return send(201, serverDb.saveProduct(body));
             }
-          }
-
-          if (pathOnly === '/api/products/bulk' && req.method === 'POST') {
-            const body = await readBody();
-            const list = Array.isArray(body) ? body : body?.items || [];
-            const replaceAll = Boolean(
-              body?.replaceAll || body?.replace || queryString.includes('replace=true')
-            );
-            const saved = serverDb.saveProductsBulk(list, replaceAll);
-            return res.end(
-              JSON.stringify({ success: true, count: saved.length, products: saved, replaced: replaceAll })
-            );
           }
 
           if (pathOnly.startsWith('/api/products/')) {
             const id = decodeURIComponent(parts[3] || '');
-            if (req.method === 'DELETE') {
-              const ok = serverDb.deleteProduct(id);
-              return res.end(JSON.stringify({ success: ok, deletedId: id }));
-            }
+            if (!isStaff) return send(403, { error: 'Acesso restrito.' });
             if (req.method === 'PUT') {
               const body = await readBody();
-              const saved = serverDb.saveProduct({ ...body, id });
-              return res.end(JSON.stringify(saved));
+              return send(200, serverDb.saveProduct({ ...body, id }));
             }
-            if (req.method === 'PATCH' && parts[4] === 'availability') {
-              const body = await readBody();
-              const ok = serverDb.updateAvailability(id, !!body.available);
-              return res.end(JSON.stringify({ success: ok }));
+            if (req.method === 'DELETE') {
+              serverDb.deleteProduct(id);
+              return send(200, { success: true });
             }
           }
 
-          if (pathOnly === '/api/deleted-products' && req.method === 'GET') {
-            return res.end(JSON.stringify({ deletedProductIds: serverDb.getDeletedProductIds() }));
+          if (pathOnly === '/api/coupons/validate' && req.method === 'POST') {
+            const body = await readBody();
+            return send(200, serverDb.validateCoupon(body?.code, Number(body?.subtotal) || 0));
           }
 
-          // 5. Extras (Adicionais) API
-          if (pathOnly === '/api/extras') {
-            if (req.method === 'GET') {
-              return res.end(JSON.stringify(serverDb.getExtras()));
-            }
-            if (req.method === 'POST') {
-              const body = await readBody();
-              const saved = serverDb.saveExtra(body);
-              return res.end(JSON.stringify(saved));
-            }
+          if (pathOnly === '/api/coupons') {
+            if (!isStaff) return send(403, { error: 'Acesso restrito.' });
+            if (req.method === 'GET') return send(200, serverDb.getCoupons());
+            if (req.method === 'POST') return send(201, serverDb.saveCoupon(await readBody()));
           }
 
-          if (pathOnly.startsWith('/api/extras/') && req.method === 'DELETE') {
-            const id = decodeURIComponent(parts[3] || '');
-            const ok = serverDb.deleteExtra(id);
-            return res.end(JSON.stringify({ success: ok }));
+          if (pathOnly.startsWith('/api/coupons/') && req.method === 'DELETE') {
+            if (!isStaff) return send(403, { error: 'Acesso restrito.' });
+            serverDb.deleteCoupon(decodeURIComponent(parts[3] || ''));
+            return send(200, { success: true });
           }
 
-          // 6. Store Settings API
-          if (pathOnly === '/api/settings') {
-            if (req.method === 'GET') {
-              return res.end(JSON.stringify(serverDb.getSettings()));
-            }
-            if (req.method === 'PUT' || req.method === 'POST') {
-              const body = await readBody();
-              const saved = serverDb.saveSettings(body);
-              return res.end(JSON.stringify(saved));
-            }
-          }
-
-          // 7. Orders API
           if (pathOnly === '/api/orders') {
             if (req.method === 'GET') {
-              return res.end(JSON.stringify(serverDb.getOrders()));
+              if (!isStaff) return send(403, { error: 'Acesso restrito.' });
+              return send(200, serverDb.getOrders());
             }
             if (req.method === 'POST') {
               const body = await readBody();
-              const saved = serverDb.createOrder(body);
-              return res.end(JSON.stringify(saved));
+              if (!body?.customerEmail || !Array.isArray(body?.items) || body.items.length === 0) {
+                return send(400, { error: 'E-mail e itens são obrigatórios.' });
+              }
+              return send(201, serverDb.createOrder(body));
             }
           }
 
-          if (pathOnly.startsWith('/api/orders/')) {
-            const id = decodeURIComponent(parts[3] || '');
-            if (parts[4] === 'status' && req.method === 'PATCH') {
-              const body = await readBody();
-              const ok = serverDb.updateOrderStatus(id, body.status);
-              return res.end(JSON.stringify({ success: ok }));
-            }
-            if (req.method === 'PUT' || req.method === 'PATCH') {
-              const body = await readBody();
-              const updated = serverDb.updateOrder(id, body);
-              return res.end(JSON.stringify({ success: !!updated, order: updated }));
-            }
+          if (pathOnly === '/api/my-orders' && req.method === 'GET') {
+            if (!authUser) return send(401, { error: 'Faça login.' });
+            if (isStaff) return send(200, serverDb.getOrders());
+            return send(200, serverDb.getCustomerOrders(authUser.email));
           }
 
-          // 8. Authentication & Users API
-          if (pathOnly === '/api/auth/login' && req.method === 'POST') {
+          if (pathOnly.startsWith('/api/orders/') && parts[4] === 'status' && req.method === 'PATCH') {
+            if (!isStaff) return send(403, { error: 'Acesso restrito.' });
             const body = await readBody();
-            const { username, password } = body;
-            const user = serverDb.getUserByCredentials(username, password);
-            if (!user) {
-              res.statusCode = 401;
-              return res.end(
-                JSON.stringify({
-                  error: 'Usuário ou senha incorretos. Verifique os dados informados.',
-                })
-              );
+            const updated = serverDb.updateOrderStatus(decodeURIComponent(parts[3] || ''), body?.status);
+            return updated ? send(200, updated) : send(404, { error: 'Pedido não encontrado.' });
+          }
+
+          if (pathOnly === '/api/subscriptions/activate' && req.method === 'POST') {
+            if (!authUser) return send(401, { error: 'Faça login.' });
+            const body = await readBody();
+            const updated = serverDb.activateSubscription(authUser.id, body?.plan || 'mensal');
+            if (!updated) return send(404, { error: 'Cliente não encontrado.' });
+            return send(200, { success: true, user: updated, token: createAuthToken(updated) });
+          }
+
+          if (pathOnly === '/api/messages') {
+            if (req.method === 'GET') {
+              if (!isStaff) return send(403, { error: 'Acesso restrito.' });
+              return send(200, serverDb.getMessages());
             }
-            const token = createAuthToken(user);
-            return res.end(JSON.stringify({ success: true, token, user }));
+            if (req.method === 'POST') {
+              const body = await readBody();
+              if (!body?.text) return send(400, { error: 'Mensagem vazia.' });
+              return send(201, serverDb.saveMessage(body));
+            }
+          }
+
+          if (pathOnly === '/api/customers' && req.method === 'GET') {
+            if (!isStaff) return send(403, { error: 'Acesso restrito.' });
+            return send(200, serverDb.getCustomers());
+          }
+
+          if (pathOnly === '/api/settings') {
+            if (req.method === 'GET') return send(200, serverDb.getSettings());
+            if (req.method === 'PUT' || req.method === 'POST') {
+              if (!isStaff) return send(403, { error: 'Acesso restrito.' });
+              return send(200, serverDb.saveSettings(await readBody()));
+            }
+          }
+
+          if (pathOnly === '/api/auth/login' && req.method === 'POST') {
+            const { username, password } = await readBody();
+            const user = serverDb.getUserByCredentials(username, password);
+            if (!user) return send(401, { error: 'Usuário, e-mail ou senha incorretos.' });
+            return send(200, { success: true, token: createAuthToken(user), user });
+          }
+
+          if (pathOnly === '/api/auth/register' && req.method === 'POST') {
+            const result = serverDb.registerCustomer(await readBody());
+            if (result.error) return send(400, { error: result.error });
+            return send(201, { success: true, token: createAuthToken(result.user), user: result.user });
           }
 
           if (pathOnly === '/api/auth/me' && req.method === 'GET') {
-            const authHeader = req.headers['authorization'] || '';
-            const user = verifyAuthToken(authHeader);
-            if (!user) {
-              res.statusCode = 401;
-              return res.end(JSON.stringify({ error: 'Sessão inválida ou expirada.' }));
-            }
-            return res.end(JSON.stringify({ success: true, user }));
+            if (!authUser) return send(401, { error: 'Sessão inválida.' });
+            return send(200, { success: true, user: authUser });
           }
 
           if (pathOnly === '/api/users') {
-            if (req.method === 'GET') {
-              return res.end(JSON.stringify(serverDb.getUsers()));
-            }
-            if (req.method === 'POST') {
-              const body = await readBody();
-              const { name, username, password, role } = body;
-              if (!name || !username) {
-                res.statusCode = 400;
-                return res.end(JSON.stringify({ error: 'Nome e usuário são obrigatórios.' }));
-              }
-              const saved = serverDb.saveUser({
-                id: body.id || `usr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-                name: name.trim(),
-                username: username.trim().toLowerCase(),
-                password: password || '123',
-                role: role || 'GERENTE',
-                createdAt: new Date().toISOString(),
-              });
-              res.statusCode = 201;
-              return res.end(JSON.stringify(saved));
-            }
+            if (!isStaff) return send(403, { error: 'Acesso restrito.' });
+            if (req.method === 'GET') return send(200, serverDb.getUsers());
+            if (req.method === 'POST') return send(201, serverDb.saveUser(await readBody()));
           }
 
-          if (pathOnly.startsWith('/api/users/')) {
-            const id = decodeURIComponent(parts[3] || '');
-            if (req.method === 'PUT' || req.method === 'PATCH') {
-              const body = await readBody();
-              const updated = serverDb.updateUser(id, body);
-              if (!updated) {
-                res.statusCode = 404;
-                return res.end(JSON.stringify({ error: 'Usuário não encontrado.' }));
-              }
-              return res.end(JSON.stringify(updated));
-            }
-            if (req.method === 'DELETE') {
-              const ok = serverDb.deleteUser(id);
-              return res.end(JSON.stringify({ success: ok }));
-            }
+          if (pathOnly.startsWith('/api/users/') && req.method === 'DELETE') {
+            if (!isStaff) return send(403, { error: 'Acesso restrito.' });
+            serverDb.deleteUser(decodeURIComponent(parts[3] || ''));
+            return send(200, { success: true });
+          }
+
+          if (pathOnly === '/api/reset' && req.method === 'POST') {
+            if (!isStaff) return send(403, { error: 'Acesso restrito.' });
+            return send(200, { success: true, bundle: serverDb.resetDemoData() });
           }
 
           return next();
         } catch (err) {
-          console.error('API Error in dev server:', err);
-          res.statusCode = 500;
-          return res.end(JSON.stringify({ error: 'Erro interno na API' }));
+          console.error('API Error:', err);
+          return send(500, { error: 'Erro interno na API' });
         }
       });
     },

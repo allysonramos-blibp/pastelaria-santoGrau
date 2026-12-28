@@ -43,7 +43,7 @@ export function generatePixPayload({
   txId = '***',
 }: PixPayloadParams): string {
   const cleanKey = pixKey.trim();
-  const cleanName = merchantName.slice(0, 25).trim() || 'SANTO GRAU';
+  const cleanName = merchantName.slice(0, 25).trim() || 'UM MINUTO';
   const cleanCity = merchantCity.slice(0, 15).trim() || 'SAO PAULO';
   const cleanTxId = (txId || '***').replace(/[^a-zA-Z0-9]/g, '').slice(0, 25) || '***';
   const formattedAmount = amount.toFixed(2);

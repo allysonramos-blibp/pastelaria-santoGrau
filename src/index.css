@@ -1,270 +1,136 @@
 @import "tailwindcss";
 
+@theme {
+  --font-display: "Fredoka", "Nunito", system-ui, sans-serif;
+  --font-sans: "Nunito", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-brand-purple: #6d28d9;
+  --color-brand-purple-dark: #4c1d95;
+  --color-brand-purple-soft: #f3e8ff;
+  --color-brand-yellow: #facc15;
+  --color-brand-yellow-soft: #fef9c3;
+  --color-brand-teal: #0d9488;
+  --color-brand-teal-soft: #ccfbf1;
+  --color-brand-pink: #f472b6;
+  --color-brand-pink-soft: #fce7f3;
+  --color-brand-coral: #ef4444;
+  --color-brand-cream: #fffdf9;
+  --color-brand-ink: #3f2e3e;
+}
+
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    background-color: #f5f2eb;
-    background-image: radial-gradient(rgba(217, 119, 6, 0.06) 1px, transparent 1px);
-    background-size: 24px 24px;
+    font-family: var(--font-sans);
+    background-color: #fffdf9;
+    color: #3f2e3e;
+    overflow-x: hidden;
   }
-  h1, h2, h3, .font-heading {
-    font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
   }
 }
 
-/* ==========================================================================
-   3D Tactile Artisanal Design System
-   ========================================================================== */
-
-.perspective-stage {
-  position: relative;
+/* Subtle pedagogical dot-paper pattern inspired by the brand logo & reference store */
+.bg-pedagogic-pattern {
+  background-color: #fffdf9;
+  background-image:
+    radial-gradient(rgba(109, 40, 217, 0.065) 1.5px, transparent 1.5px),
+    radial-gradient(rgba(250, 204, 21, 0.14) 1.5px, transparent 1.5px);
+  background-size: 32px 32px;
+  background-position: 0 0, 16px 16px;
 }
 
-/* 3D Elevated Surface Card */
-.card-3d {
-  background: linear-gradient(180deg, #ffffff 0%, #fcfaf7 100%);
-  border: 1.5px solid #e7e2d8;
-  box-shadow:
-    inset 0 1px 0 0 #ffffff,
-    0 6px 0 0 #dfd8cc,
-    0 14px 28px -6px rgba(28, 25, 23, 0.1);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+.bg-brand-ribbon {
+  background: linear-gradient(90deg, #f3e8ff 0%, #fce7f3 35%, #fef9c3 70%, #ccfbf1 100%);
 }
 
-.card-3d-interactive {
-  background: linear-gradient(180deg, #ffffff 0%, #fcfaf7 100%);
-  border: 1.5px solid #e7e2d8;
-  box-shadow:
-    inset 0 1px 0 0 #ffffff,
-    0 6px 0 0 #dfd8cc,
-    0 14px 28px -6px rgba(28, 25, 23, 0.1);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease;
+.bg-whatsapp-doodle {
+  background-color: #e5ddd5;
+  background-image: radial-gradient(rgba(7, 94, 84, 0.08) 1px, transparent 1px);
+  background-size: 18px 18px;
 }
 
-.card-3d-interactive:hover {
-  transform: translateY(-4px);
-  border-color: #f59e0b;
-  box-shadow:
-    inset 0 1px 0 0 #ffffff,
-    0 10px 0 0 #d97706,
-    0 22px 38px -8px rgba(180, 83, 9, 0.2);
+/* Clean soft shadows & tactile buttons (no heavy clutter) */
+.card-soft {
+  background: #ffffff;
+  border: 1.5px solid #efe7f5;
+  box-shadow: 0 6px 20px -8px rgba(76, 29, 149, 0.12);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.18s ease;
 }
 
-/* 3D Dark Hero / Command Surface */
-.hero-3d {
-  background: linear-gradient(135deg, #b45309 0%, #78350f 52%, #1c1917 100%);
-  border: 1.5px solid rgba(251, 191, 36, 0.35);
-  box-shadow:
-    inset 0 1.5px 0 0 rgba(255, 255, 255, 0.25),
-    0 8px 0 0 #292524,
-    0 24px 42px -10px rgba(28, 25, 23, 0.4);
+.card-soft:hover {
+  transform: translateY(-2px);
+  border-color: #c4b5fd;
+  box-shadow: 0 12px 26px -10px rgba(109, 40, 217, 0.18);
 }
 
-/* 3D Recessed Input Well */
-.input-3d {
-  background-color: #ffffff;
-  border: 1.5px solid #d6d0c4;
-  box-shadow:
-    inset 0 2px 4px 0 rgba(28, 25, 23, 0.06),
-    0 1px 0 0 #ffffff;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+.btn-yellow {
+  background: linear-gradient(180deg, #fde047 0%, #facc15 100%);
+  color: #3b0764;
+  border: 1px solid #eab308;
+  box-shadow: 0 3px 0 0 #ca8a04;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
 }
 
-.input-3d:focus {
-  outline: none;
-  border-color: #d97706;
-  box-shadow:
-    inset 0 2px 4px 0 rgba(217, 119, 6, 0.08),
-    0 0 0 3px rgba(245, 158, 11, 0.22);
+.btn-yellow:hover:not(:disabled) {
+  filter: brightness(1.03);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 0 #ca8a04;
 }
 
-/* 3D Tactile Push Buttons */
-.btn-3d-amber {
-  background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+.btn-yellow:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 0 #ca8a04;
+}
+
+.btn-purple {
+  background: linear-gradient(180deg, #7c3aed 0%, #6d28d9 100%);
   color: #ffffff;
-  border: 1px solid #b45309;
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.35),
-    0 4px 0 0 #92400e,
-    0 8px 16px -3px rgba(180, 83, 9, 0.35);
-  transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+  border: 1px solid #5b21b6;
+  box-shadow: 0 3px 0 0 #4c1d95;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
 }
 
-.btn-3d-amber:hover:not(:disabled) {
+.btn-purple:hover:not(:disabled) {
   filter: brightness(1.05);
   transform: translateY(-1px);
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.4),
-    0 5px 0 0 #92400e,
-    0 12px 20px -4px rgba(180, 83, 9, 0.4);
+  box-shadow: 0 4px 0 0 #4c1d95;
 }
 
-.btn-3d-amber:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow:
-    inset 0 1px 2px 0 rgba(0, 0, 0, 0.2),
-    0 1px 0 0 #92400e,
-    0 2px 4px 0 rgba(180, 83, 9, 0.2);
+.btn-purple:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 0 #4c1d95;
 }
 
-.btn-3d-dark {
-  background: linear-gradient(180deg, #292524 0%, #1c1917 100%);
+.btn-pink {
+  background: linear-gradient(180deg, #f472b6 0%, #ec4899 100%);
   color: #ffffff;
-  border: 1px solid #0c0a09;
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.15),
-    0 4px 0 0 #0c0a09,
-    0 8px 16px -3px rgba(12, 10, 9, 0.35);
-  transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+  border: 1px solid #db2777;
+  box-shadow: 0 3px 0 0 #be185d;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
 }
 
-.btn-3d-dark:hover:not(:disabled) {
-  filter: brightness(1.12);
+.btn-pink:hover:not(:disabled) {
+  filter: brightness(1.04);
   transform: translateY(-1px);
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.2),
-    0 5px 0 0 #0c0a09,
-    0 12px 20px -4px rgba(12, 10, 9, 0.4);
 }
 
-.btn-3d-dark:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow:
-    0 1px 0 0 #0c0a09,
-    0 2px 4px 0 rgba(12, 10, 9, 0.2);
+.btn-pink:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 0 #be185d;
 }
 
-.btn-3d-emerald {
-  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
-  color: #ffffff;
-  border: 1px solid #047857;
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.35),
-    0 4px 0 0 #065f46,
-    0 8px 16px -3px rgba(5, 150, 105, 0.35);
-  transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
-
-.btn-3d-emerald:hover:not(:disabled) {
-  filter: brightness(1.05);
-  transform: translateY(-1px);
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.4),
-    0 5px 0 0 #065f46,
-    0 12px 20px -4px rgba(5, 150, 105, 0.4);
-}
-
-.btn-3d-emerald:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow:
-    0 1px 0 0 #065f46,
-    0 2px 4px 0 rgba(5, 150, 105, 0.2);
-}
-
-.btn-3d-white {
-  background: linear-gradient(180deg, #ffffff 0%, #f5f2eb 100%);
-  color: #292524;
-  border: 1.5px solid #d6d0c4;
-  box-shadow:
-    inset 0 1px 0 0 #ffffff,
-    0 4px 0 0 #c7bfb0,
-    0 6px 12px -2px rgba(28, 25, 23, 0.08);
-  transition: transform 0.1s ease, box-shadow 0.1s ease, border-color 0.15s ease;
-}
-
-.btn-3d-white:hover:not(:disabled) {
-  border-color: #d97706;
-  transform: translateY(-1px);
-  box-shadow:
-    inset 0 1px 0 0 #ffffff,
-    0 5px 0 0 #b8ae9c,
-    0 10px 16px -3px rgba(28, 25, 23, 0.12);
-}
-
-.btn-3d-white:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow:
-    0 1px 0 0 #c7bfb0,
-    0 2px 4px 0 rgba(28, 25, 23, 0.06);
-}
-
-/* Ensure thermal receipt is NEVER visible on normal screen layout */
-@media screen {
-  #thermal-receipt-printable {
-    display: none !important;
-  }
-}
-
-/* Thermal printer page setup (80mm / 58mm standard) */
-@page {
-  margin: 0 !important;
-  size: 80mm auto;
-}
-
-@media print {
-  html, body {
-    margin: 0 !important;
-    padding: 0 !important;
-    background: #ffffff !important;
-    width: 80mm !important;
-    overflow: visible !important;
-  }
-
-  body * {
-    visibility: hidden !important;
-  }
-
-  #thermal-receipt-printable,
-  #thermal-receipt-printable * {
-    visibility: visible !important;
-    display: block !important;
-  }
-
-  #thermal-receipt-printable span,
-  #thermal-receipt-printable strong,
-  #thermal-receipt-printable b,
-  #thermal-receipt-printable em {
-    display: inline !important;
-  }
-
-  #thermal-receipt-printable .receipt-flex {
-    display: flex !important;
-    justify-content: space-between !important;
-    align-items: flex-start !important;
-  }
-
-  #thermal-receipt-printable {
-    position: fixed !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 76mm !important;
-    max-width: 80mm !important;
-    margin: 0 auto !important;
-    padding: 4mm 2mm 8mm 2mm !important;
-    background: #ffffff !important;
-    color: #000000 !important;
-    font-family: 'Courier New', Courier, monospace !important;
-    font-size: 11px !important;
-    line-height: 1.25 !important;
-    box-sizing: border-box !important;
-    border: none !important;
-    box-shadow: none !important;
-    z-index: 9999999 !important;
-  }
-
-  #qr-print-tent,
-  #qr-print-tent * {
-    visibility: visible !important;
-    display: block !important;
-  }
-  #qr-print-tent {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 100% !important;
-    margin: 0 !important;
-    padding: 20px !important;
-    background: #fff !important;
-    color: #000 !important;
-  }
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

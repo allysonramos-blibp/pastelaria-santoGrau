@@ -1,101 +1,191 @@
-export type ProductCategory = 
-  | 'salgados'
-  | 'especiais'
-  | 'doces'
-  | 'combos'
-  | 'bebidas'
-  | 'porcoes';
+export type ProductCategory =
+  | 'educacao_infantil'
+  | 'educacao_especial'
+  | 'pedagogicos'
+  | 'projetos'
+  | 'dicas'
+  | 'motivacao'
+  | 'humor'
+  | 'oracao';
 
-export interface ExtraOption {
+export type CoverVariant =
+  | 'circo'
+  | 'formatura'
+  | 'alimentacao'
+  | 'roleta'
+  | 'voz'
+  | 'emocoes'
+  | 'pescaria'
+  | 'espaco'
+  | 'combo'
+  | 'planejamento'
+  | 'oracao'
+  | 'humor';
+
+export interface Product {
   id: string;
   name: string;
-  price: number;
-  category: 'recheio' | 'molho' | 'borda' | 'massa';
-}
-
-export interface MenuItem {
-  id: string;
-  name: string;
-  description: string;
+  slug: string;
   category: ProductCategory;
   price: number;
+  originalPrice?: number;
+  isFree: boolean;
+  isNew?: boolean;
+  isOrderBump?: boolean;
   available: boolean;
-  isPopular?: boolean;
-  badge?: string;
+  shortDescription: string;
+  fullDescription: string;
+  contents: string[];
+  pagesCount: number;
+  ageRange: string;
+  format: string;
+  bnccCodes?: string[];
+  fileName: string;
+  themeColor: string;
+  coverVariant: CoverVariant;
   imageUrl?: string;
-  ingredients?: string[];
-  sizeOptions?: {
-    name: string;
-    priceDelta: number;
-  }[];
+  gallery?: string[];
+  createdAt?: string;
+}
+
+export interface Coupon {
+  id: string;
+  code: string;
+  discountPercent: number;
+  active: boolean;
+  minOrder: number;
+  description: string;
 }
 
 export interface CartItem {
   id: string;
-  menuItem: MenuItem;
-  selectedSize?: {
-    name: string;
-    priceDelta: number;
-  };
-  extras: ExtraOption[];
-  notes?: string;
+  productId: string;
+  name: string;
+  price: number;
+  originalPrice?: number;
   quantity: number;
-  unitPrice: number;
   totalPrice: number;
+  fileName: string;
+  themeColor?: string;
+  coverVariant?: CoverVariant;
+  imageUrl?: string;
+  isBump?: boolean;
 }
 
-export type OrderType = 'delivery' | 'retirada' | 'mesa';
-export type PaymentMethod = 'pix' | 'cartao_credito' | 'cartao_debito' | 'dinheiro' | 'vale_refeicao';
-export type OrderStatus = 'novo' | 'em_preparo' | 'pronto' | 'entregue' | 'cancelado';
+export type OrderStatus = 'pendente' | 'pago' | 'cancelado';
+export type PaymentMethod = 'pix' | 'cartao' | 'mercadopago';
 
-export interface Order {
+export interface DigitalOrder {
   id: string;
   orderNumber: number;
-  customerName: string;
-  customerPhone: string;
-  orderType: OrderType;
-  tableNumber?: string;
-  deliveryAddress?: {
-    street: string;
-    number: string;
-    neighborhood: string;
-    complement?: string;
-    reference?: string;
-  };
-  paymentMethod: PaymentMethod;
-  needChangeFor?: number;
-  items: CartItem[];
+  customerFirstName: string;
+  customerLastName?: string;
+  customerEmail: string;
+  customerWhatsapp?: string;
+  items: Array<{
+    id: string;
+    productId: string;
+    name: string;
+    price: number;
+    quantity: number;
+    totalPrice: number;
+    fileName: string;
+  }>;
   subtotal: number;
-  deliveryFee: number;
+  discount: number;
+  couponCode?: string | null;
   total: number;
+  paymentMethod: PaymentMethod;
   status: OrderStatus;
+  downloadUnlocked: boolean;
+  isSubscriptionOrder?: boolean;
+  subscriptionPlan?: 'mensal' | 'anual' | null;
   createdAt: string;
-  updatedAt: string;
-  notes?: string;
+}
+
+export interface Testimonial {
+  id: string;
+  name: string;
+  role: string;
+  incoming: string;
+  reply: string;
+  time: string;
+}
+
+export interface ContactMessage {
+  id: string;
+  name: string;
+  contact: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface CustomerRecord {
+  id: string;
+  name: string;
+  firstName?: string;
+  lastName?: string;
+  email: string;
+  whatsapp?: string;
+  isSubscriber: boolean;
+  subscriptionPlan: 'mensal' | 'anual' | null;
+  purchasedProductIds: string[];
+  createdAt: string;
 }
 
 export interface StoreSettings {
   storeName: string;
   slogan: string;
+  subtitle: string;
+  instagramHandle: string;
+  instagramUrl: string;
   whatsappNumber: string;
+  supportEmail: string;
   pixKey: string;
-  pixKeyType: 'telefone' | 'cpf' | 'cnpj' | 'email' | 'aleatoria';
-  address: string;
-  openingHours: string;
-  defaultDeliveryFee: number;
-  isOpen: boolean;
-  soundAlertsEnabled: boolean;
-  minOrderValue: number;
-  instagram?: string;
+  pixKeyType: 'cpf' | 'cnpj' | 'email' | 'telefone' | 'aleatoria';
+  city: string;
+  aboutText: string;
+  clubMonthlyPrice: number;
+  clubAnnualPrice: number;
+  announcementText: string;
+  orderBumpProductId: string;
+  orderBumpDiscountPercent: number;
 }
 
-export type UserRole = 'ADMIN' | 'GERENTE' | 'ATENDENTE';
+export type UserRole = 'ADMIN' | 'GERENTE' | 'CUSTOMER';
 
-export interface AppUser {
+export interface AuthUser {
   id: string;
   name: string;
   username: string;
-  password?: string;
+  email: string;
   role: UserRole;
-  createdAt: string;
+  whatsapp?: string;
+  isSubscriber?: boolean;
+  subscriptionPlan?: 'mensal' | 'anual' | null;
+  purchasedProductIds?: string[];
+  createdAt?: string;
+}
+
+export interface SyncBundle {
+  products: Product[];
+  coupons: Coupon[];
+  testimonials: Testimonial[];
+  settings: StoreSettings;
+  timestamp: string;
+}
+
+export type ViewRoute =
+  | 'home'
+  | 'product'
+  | 'checkout'
+  | 'downloads'
+  | 'admin';
+
+export interface CategoryMeta {
+  id: ProductCategory | 'todos' | 'gratis';
+  label: string;
+  shortLabel: string;
+  color: string;
+  bgColor: string;
 }

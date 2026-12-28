@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
-import {defineConfig} from 'vite';
+import { defineConfig } from 'vite';
 import { viteApiPlugin } from './vite-api-plugin.js';
 
 export default defineConfig(() => {
@@ -16,11 +16,11 @@ export default defineConfig(() => {
         includeAssets: ['apple-touch-icon.png', 'icon.svg', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Pastelaria Santo Grau',
-          short_name: 'Santo Grau',
-          description: 'Cardápio digital e sistema de gestão completo para pastelaria.',
-          theme_color: '#d97706',
-          background_color: '#fafaf9',
+          name: 'Um Minuto — Recursos Pedagógicos',
+          short_name: 'Um Minuto',
+          description: 'Ideias que ensinam, inspiram e transformam. Loja de recursos pedagógicos em PDF com download imediato.',
+          theme_color: '#6d28d9',
+          background_color: '#fffdf9',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -46,7 +46,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
         },
       }),
     ],

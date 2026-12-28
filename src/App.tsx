@@ -1,650 +1,416 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Check } from 'lucide-react';
 import {
-  MenuItem,
-  ExtraOption,
-  StoreSettings,
-  Order,
+  AuthUser,
   CartItem,
-  OrderStatus,
-  PaymentMethod,
+  Coupon,
+  DigitalOrder,
+  Product,
+  StoreSettings,
+  Testimonial,
+  ViewRoute,
 } from './types';
 import {
-  INITIAL_MENU_ITEMS,
-  INITIAL_EXTRAS,
-  INITIAL_SETTINGS,
-  INITIAL_ORDERS,
+  DEFAULT_COUPONS,
+  DEFAULT_PRODUCTS,
+  DEFAULT_SETTINGS,
+  DEFAULT_TESTIMONIALS,
 } from './data/initialData';
-import { HeaderNav } from './components/HeaderNav';
-import { CustomerMenu } from './components/CustomerMenu';
-import { CustomizeModal } from './components/CustomizeModal';
-import { CartCheckoutModal } from './components/CartCheckoutModal';
-import { CustomerOrderTracker } from './components/CustomerOrderTracker';
-import { KitchenKanban } from './components/KitchenKanban';
-import { WaiterOrderPad } from './components/WaiterOrderPad';
-import { PosTerminal } from './components/PosTerminal';
-import { MenuEditor } from './components/MenuEditor';
-import { FinancialReports } from './components/FinancialReports';
-import { StoreSettingsView } from './components/StoreSettingsView';
-import { ThermalReceipt } from './components/ThermalReceipt';
+import { apiService } from './services/api';
+import { authService } from './services/auth';
+import { downloadProductKit } from './utils/download';
+import { StoreHeader } from './components/StoreHeader';
+import { StoreHome } from './components/StoreHome';
+import { ProductDetailView } from './components/ProductDetailView';
+import { StoreFooter } from './components/StoreFooter';
+import { CartDrawer } from './components/CartDrawer';
+import { CheckoutView } from './components/CheckoutView';
+import { DownloadsArea } from './components/DownloadsArea';
+import { ClubModal } from './components/ClubModal';
 import { LoginModal } from './components/LoginModal';
-import { QrCodeCard } from './components/QrCodeCard';
-import { PWAInstallBanner } from './components/PWAInstallBanner';
-import { playChimeSound } from './utils/sound';
-import { api } from './services/api';
-import { authService, AuthUser } from './services/auth';
-import { RotateCcw, Lock } from 'lucide-react';
+import { AdminPanel } from './components/AdminPanel';
+import { WhatsAppWidget } from './components/WhatsAppWidget';
 
-export default function App() {
-  // 100% Server-Authoritative State (Zero localStorage database)
-  const [menuItems, setMenuItems] = useState<MenuItem[]>(INITIAL_MENU_ITEMS);
-  const [extras, setExtras] = useState<ExtraOption[]>(INITIAL_EXTRAS);
-  const [settings, setSettings] = useState<StoreSettings>(INITIAL_SETTINGS);
-  const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
-  const [cart, setCart] = useState<CartItem[]>([]);
+const CART_STORAGE_KEY = 'um_minuto_cart_v1';
 
-  // UI Navigation states
-  const [mode, setMode] = useState<'cliente' | 'gestao'>('cliente');
-  const [gestaoTab, setGestaoTab] = useState<
-    'kds' | 'comandas' | 'pos' | 'menu' | 'financeiro' | 'config'
-  >('kds');
-  const [clienteTab, setClienteTab] = useState<'menu' | 'tracking'>('menu');
+function loadInitialCart(): CartItem[] {
+  try {
+    const raw = localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
-  // Modal states
-  const [customizingItem, setCustomizingItem] = useState<MenuItem | null>(null);
-  const [isCartOpen, setIsCartOpen] = useState(false);
-  const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
-  const [printOrder, setPrintOrder] = useState<Order | null>(null);
-  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
-  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
-  const [confirmingReset, setConfirmingReset] = useState(false);
+export function App() {
+  const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
+  const [coupons, setCoupons] = useState<Coupon[]>(DEFAULT_COUPONS);
+  const [testimonials, setTestimonials] = useState<Testimonial[]>(DEFAULT_TESTIMONIALS);
+  const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
 
-  // Server-Verified Authentication State
-  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => {
-    return authService.getCurrentUser();
-  });
+  const [route, setRoute] = useState<ViewRoute>('home');
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string>('todos');
+  const [searchQuery, setSearchQuery] = useState<string>('');
 
-  const [syncStatus, setSyncStatus] = useState<'synced' | 'syncing' | 'offline'>('synced');
-  const [cartToast, setCartToast] = useState<string | null>(null);
+  const [cart, setCart] = useState<CartItem[]>(loadInitialCart);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
 
-  const refreshSync = useCallback(async () => {
+  const [user, setUser] = useState<AuthUser | null>(() => authService.getCurrentUser());
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [clubOpen, setClubOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
+  const [lastOrder, setLastOrder] = useState<DigitalOrder | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2600);
+  };
+
+  useEffect(() => {
     try {
-      setSyncStatus('syncing');
-      const bundle = await api.syncCatalog();
-      if (bundle) {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch {
+      // ignore storage errors
+    }
+  }, [cart]);
+
+  useEffect(() => {
+    apiService
+      .getSyncBundle()
+      .then((bundle) => {
         if (Array.isArray(bundle.products) && bundle.products.length > 0) {
-          setMenuItems(bundle.products);
+          setProducts(bundle.products);
         }
-        if (Array.isArray(bundle.extras) && bundle.extras.length > 0) {
-          setExtras(bundle.extras);
+        if (Array.isArray(bundle.coupons)) {
+          setCoupons(bundle.coupons);
+        }
+        if (Array.isArray(bundle.testimonials) && bundle.testimonials.length > 0) {
+          setTestimonials(bundle.testimonials);
         }
         if (bundle.settings) {
           setSettings(bundle.settings);
         }
-        if (Array.isArray(bundle.orders)) {
-          setOrders((prev) => {
-            const serverIds = new Set(bundle.orders.map((o) => o.id));
-            const now = Date.now();
-            const recentLocal = prev.filter(
-              (o) => !serverIds.has(o.id) && now - new Date(o.createdAt).getTime() < 45000
-            );
-            return [...recentLocal, ...bundle.orders];
-          });
-        }
-        setSyncStatus('synced');
-      } else {
-        setSyncStatus('offline');
-      }
-    } catch {
-      setSyncStatus('offline');
+      })
+      .catch(() => {
+        // fallback silently to default seed data
+      });
+
+    if (authService.getToken()) {
+      authService.refreshSession().then((refreshed) => setUser(refreshed));
     }
   }, []);
 
-  useEffect(() => {
-    refreshSync();
-    authService.verifyServerSession().then((verifiedUser) => {
-      setCurrentUser(verifiedUser);
-    });
+  const cartCount = cart.reduce((acc, i) => acc + i.quantity, 0);
+  const cartSubtotal = cart.reduce((acc, i) => acc + i.totalPrice, 0);
+  const cartTotal = appliedCoupon
+    ? Math.max(0, cartSubtotal - (cartSubtotal * appliedCoupon.discountPercent) / 100)
+    : cartSubtotal;
 
-    const interval = setInterval(refreshSync, 4000);
-
-    const handleVis = () => {
-      if (document.visibilityState === 'visible') {
-        refreshSync();
-      }
-    };
-    window.addEventListener('visibilitychange', handleVis);
-    window.addEventListener('focus', refreshSync);
-
-    const ch =
-      typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('pastelaria_sync') : null;
-    if (ch) {
-      ch.onmessage = () => {
-        refreshSync();
-      };
-    }
-
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener('visibilitychange', handleVis);
-      window.removeEventListener('focus', refreshSync);
-      ch?.close();
-    };
-  }, [refreshSync]);
-
-  // Cart Handlers
-  const handleAddToCart = (newItem: CartItem, openCartAfter: boolean = true) => {
-    setCart((prev) => [...prev, newItem]);
-    if (openCartAfter) {
-      setIsCartOpen(true);
-    } else {
-      setCartToast(`${newItem.quantity}x ${newItem.menuItem.name} adicionado ao seu pedido!`);
-      setTimeout(() => setCartToast(null), 3500);
-    }
-  };
-
-  const handleUpdateCartQuantity = (cartItemId: string, newQty: number) => {
-    if (newQty <= 0) {
-      setCart((prev) => prev.filter((i) => i.id !== cartItemId));
-    } else {
-      setCart((prev) =>
-        prev.map((i) =>
-          i.id === cartItemId ? { ...i, quantity: newQty, totalPrice: newQty * i.unitPrice } : i
-        )
-      );
-    }
-  };
-
-  const handleRemoveCartItem = (cartItemId: string) => {
-    setCart((prev) => prev.filter((i) => i.id !== cartItemId));
-  };
-
-  const handleClearCart = () => {
-    setCart([]);
-  };
-
-  // Order Handlers (Persisted on Server)
-  const handleCreateOrder = async (newOrder: Order) => {
-    setOrders((prev) => [newOrder, ...prev.filter((o) => o.id !== newOrder.id)]);
-    setTrackingOrderId(newOrder.id);
-    if (settings.soundAlertsEnabled) {
-      playChimeSound();
-    }
-    api.createOrder(newOrder).then(() => refreshSync());
-  };
-
-  const handleUpdateOrderStatus = async (orderId: string, newStatus: OrderStatus) => {
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.id === orderId ? { ...o, status: newStatus, updatedAt: new Date().toISOString() } : o
-      )
-    );
-    await api.updateOrderStatus(orderId, newStatus);
-    await refreshSync();
-  };
-
-  // POS & Waiter Order Handlers
-  const handlePosOrderCreated = async (order: Order, printImmediately: boolean) => {
-    setOrders((prev) => [order, ...prev.filter((o) => o.id !== order.id)]);
-    if (printImmediately) {
-      setPrintOrder(order);
-      setTimeout(() => {
-        window.print();
-        setTimeout(() => setPrintOrder(null), 1000);
-      }, 150);
-    }
-    api.createOrder(order).then(() => refreshSync());
-  };
-
-  const handleAppendItemsToOrder = async (
-    orderId: string,
-    newItems: CartItem[],
-    printImmediately: boolean
-  ) => {
-    const target = orders.find((ord) => ord.id === orderId);
-    if (!target) return;
-
-    const updatedItems = [...target.items, ...newItems];
-    const addedSubtotal = newItems.reduce((acc, it) => acc + it.totalPrice, 0);
-    const updatedOrder: Order = {
-      ...target,
-      items: updatedItems,
-      subtotal: target.subtotal + addedSubtotal,
-      total: target.total + addedSubtotal,
-      status: 'em_preparo',
-      updatedAt: new Date().toISOString(),
-    };
-
-    setOrders((prev) => prev.map((ord) => (ord.id === orderId ? updatedOrder : ord)));
-    await api.updateOrder(orderId, updatedOrder);
-    await refreshSync();
-
-    if (printImmediately) {
-      setPrintOrder(updatedOrder);
-      setTimeout(() => {
-        window.print();
-        setTimeout(() => setPrintOrder(null), 1000);
-      }, 150);
-    }
-  };
-
-  const handleCloseAccount = async (
-    orderId: string,
-    paymentMethod: PaymentMethod,
-    changeFor?: number
-  ) => {
-    const updates: Partial<Order> = {
-      status: 'entregue',
-      paymentMethod,
-      needChangeFor: changeFor,
-      updatedAt: new Date().toISOString(),
-    };
-    setOrders((prev) =>
-      prev.map((ord) => (ord.id === orderId ? { ...ord, ...updates } : ord))
-    );
-    await api.updateOrder(orderId, updates);
-    await refreshSync();
-  };
-
-  const handleManualPrintOrder = (order: Order) => {
-    setPrintOrder(order);
-    setIsReceiptModalOpen(true);
-  };
-
-  // Menu Management Handlers (Persisted on Server)
-  const handleSaveMenuItem = async (item: MenuItem) => {
-    setMenuItems((prev) => {
-      const idx = prev.findIndex((i) => i.id === item.id);
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = item;
-        return copy;
-      }
-      return [...prev, item];
-    });
-    await api.saveProduct(item);
-    await refreshSync();
-  };
-
-  const handleBulkSaveMenuItems = async (
-    newItems: MenuItem[],
-    replaceExisting: boolean = false
-  ) => {
-    if (replaceExisting) {
-      setMenuItems(newItems);
-      await api.saveProductsBulk(newItems, true);
-      await refreshSync();
+  const navigate = (target: ViewRoute) => {
+    if (target === 'admin' && !authService.isStaff(user)) {
+      setLoginOpen(true);
       return;
     }
+    setRoute(target);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
-    setMenuItems((prev) => {
-      const copy = [...prev];
-      newItems.forEach((item) => {
-        const idx = copy.findIndex(
-          (i) => i.id === item.id || i.name.toLowerCase() === item.name.toLowerCase()
+  const handleSelectCategory = (catId: string) => {
+    setSelectedCategory(catId);
+    setRoute('home');
+    setTimeout(() => {
+      const el = document.getElementById('catalogo');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const handleOpenProduct = (product: Product) => {
+    setSelectedProduct(product);
+    setRoute('product');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleAddToCart = (product: Product) => {
+    setCart((prev) => {
+      const existing = prev.find((i) => i.productId === product.id);
+      if (existing) {
+        return prev.map((i) =>
+          i.productId === product.id
+            ? { ...i, quantity: i.quantity + 1, totalPrice: (i.quantity + 1) * i.price }
+            : i
         );
-        if (idx >= 0) {
-          copy[idx] = item;
-        } else {
-          copy.push(item);
-        }
-      });
-      return copy;
-    });
-    await api.saveProductsBulk(newItems, false);
-    await refreshSync();
-  };
-
-  const handleDeleteMenuItem = async (itemId: string) => {
-    setMenuItems((prev) => prev.filter((i) => i.id !== itemId));
-    await api.deleteProduct(itemId);
-    await refreshSync();
-  };
-
-  const handleToggleItemAvailability = async (itemId: string) => {
-    const target = menuItems.find((i) => i.id === itemId);
-    if (!target) return;
-    const updated = !target.available;
-    setMenuItems((prev) =>
-      prev.map((i) => (i.id === itemId ? { ...i, available: updated } : i))
-    );
-    await api.updateAvailability(itemId, updated);
-    await refreshSync();
-  };
-
-  // Extras Handlers (Persisted on Server)
-  const handleSaveExtra = async (extra: ExtraOption) => {
-    setExtras((prev) => {
-      const idx = prev.findIndex((e) => e.id === extra.id);
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = extra;
-        return copy;
       }
-      return [...prev, extra];
+      return [
+        ...prev,
+        {
+          id: `ci-${product.id}`,
+          productId: product.id,
+          name: product.name,
+          price: product.price,
+          originalPrice: product.originalPrice,
+          quantity: 1,
+          totalPrice: product.price,
+          fileName: product.fileName,
+          themeColor: product.themeColor,
+          coverVariant: product.coverVariant,
+          imageUrl: product.imageUrl,
+        },
+      ];
     });
-    await api.saveExtra(extra);
-    await refreshSync();
+    setCartOpen(true);
+    showToast(`"${product.name}" adicionado à sacola!`);
   };
 
-  const handleDeleteExtra = async (extraId: string) => {
-    setExtras((prev) => prev.filter((e) => e.id !== extraId));
-    await api.deleteExtra(extraId);
-    await refreshSync();
+  const handleUpdateQty = (id: string, delta: number) => {
+    setCart((prev) =>
+      prev
+        .map((item) => {
+          if (item.id !== id) return item;
+          const nextQty = item.quantity + delta;
+          if (nextQty <= 0) return null;
+          return { ...item, quantity: nextQty, totalPrice: nextQty * item.price };
+        })
+        .filter(Boolean) as CartItem[]
+    );
   };
 
-  // Settings Handlers (Persisted on Server)
-  const handleSaveSettings = async (newSettings: StoreSettings) => {
-    setSettings(newSettings);
-    await api.saveSettings(newSettings);
-    await refreshSync();
+  const handleRemoveItem = (id: string) => {
+    setCart((prev) => prev.filter((item) => item.id !== id));
   };
 
-  // Reset to initial demo data on Server
-  const handleResetDemoData = async () => {
-    setConfirmingReset(false);
-    const bundle = await api.resetServerDemoData();
-    if (bundle) {
-      setMenuItems(bundle.products);
-      setExtras(bundle.extras);
-      if (bundle.settings) setSettings(bundle.settings);
-      setOrders(bundle.orders);
-      setCart([]);
+  const handleApplyCoupon = async (code: string) => {
+    setCouponError(null);
+    const clean = code.trim();
+    if (!clean) return;
+    try {
+      const res = await apiService.validateCoupon(clean, cartSubtotal);
+      if (!res.valid || !res.coupon) {
+        setCouponError(res.error || 'Cupom inválido.');
+        return;
+      }
+      setAppliedCoupon(res.coupon);
+      showToast(`Cupom "${res.coupon.code}" aplicado (-${res.coupon.discountPercent}%)!`);
+    } catch {
+      const local = coupons.find((c) => c.active && c.code.toLowerCase() === clean.toLowerCase());
+      if (local && cartSubtotal >= (local.minOrder || 0)) {
+        setAppliedCoupon(local);
+        showToast(`Cupom "${local.code}" aplicado!`);
+      } else {
+        setCouponError('Cupom inválido ou não atingiu o valor mínimo.');
+      }
     }
   };
 
-  const activeOrdersCount = orders.filter(
-    (o) => o.status !== 'entregue' && o.status !== 'cancelado'
-  ).length;
-  const currentTrackingOrder = orders.find((o) => o.id === trackingOrderId) || orders[0];
+  const handleDownloadFree = async (product: Product) => {
+    showToast(`Preparando "${product.name}"...`);
+    await downloadProductKit(product);
+  };
+
+  const handleOrderCompleted = (result: {
+    order: DigitalOrder;
+    customer?: AuthUser | null;
+    token?: string | null;
+  }) => {
+    if (result.token && result.customer) {
+      authService.saveSession(result.token, result.customer);
+      setUser(result.customer);
+    }
+    setLastOrder(result.order);
+    setCart([]);
+    setAppliedCoupon(null);
+    setCouponError(null);
+    setRoute('downloads');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    showToast(`Pedido #${result.order.orderNumber} confirmado! Downloads liberados.`);
+  };
+
+  const handleCopyCoupon = (code: string) => {
+    navigator.clipboard?.writeText(code).catch(() => undefined);
+    showToast(`Cupom "${code}" copiado!`);
+  };
+
+  const handleLogout = () => {
+    authService.logout();
+    setUser(null);
+    if (route === 'admin') setRoute('home');
+    showToast('Você saiu da sua conta.');
+  };
 
   return (
-    <div className="min-h-screen flex flex-col text-stone-900 w-full overflow-x-hidden">
-      {/* Printable receipt for thermal printer & optional preview modal */}
-      <ThermalReceipt
-        order={printOrder}
+    <div className="min-h-screen flex flex-col bg-pedagogic-pattern text-[#3f2e3e]">
+      <StoreHeader
         settings={settings}
-        isOpen={isReceiptModalOpen}
-        onClose={() => {
-          setIsReceiptModalOpen(false);
-          setPrintOrder(null);
+        user={user}
+        cartCount={cartCount}
+        cartTotal={cartTotal}
+        searchQuery={searchQuery}
+        activeRoute={route}
+        onSearchChange={(q) => {
+          setSearchQuery(q);
+          if (route !== 'home') setRoute('home');
         }}
+        onSearchSubmit={() => {
+          setRoute('home');
+          const el = document.getElementById('catalogo');
+          if (el) el.scrollIntoView({ behavior: 'smooth' });
+        }}
+        onNavigate={navigate}
+        onSelectCategory={handleSelectCategory}
+        onOpenCart={() => setCartOpen(true)}
+        onOpenLogin={() => setLoginOpen(true)}
+        onOpenClub={() => setClubOpen(true)}
+        onOpenContact={() => setContactOpen(true)}
+        onLogout={handleLogout}
       />
 
-      {/* Toast notification when item is added to cart */}
-      {cartToast && (
-        <div className="fixed top-20 inset-x-4 max-w-md mx-auto z-50 bg-emerald-600 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-3 duration-200">
-          <span className="text-xs sm:text-sm font-bold">{cartToast}</span>
-          <button
-            type="button"
-            onClick={() => {
-              setCartToast(null);
-              setIsCartOpen(true);
-            }}
-            className="px-3 py-1.5 rounded-xl bg-white text-emerald-900 font-black text-xs shrink-0 cursor-pointer"
-          >
-            Ver Pedido &rarr;
-          </button>
-        </div>
-      )}
-
-      {/* Top Bar Navigation */}
-      <HeaderNav
-        currentMode={mode}
-        gestaoSubTab={gestaoTab}
-        onSelectMode={(m) => {
-          if (m === 'gestao' && !currentUser) {
-            setIsLoginModalOpen(true);
-            return;
-          }
-          setMode(m);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onSelectGestaoTab={(tab) => {
-          setGestaoTab(tab);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onSelectClienteTab={(tab) => {
-          setClienteTab(tab);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        activeClientTab={clienteTab}
-        cartCount={cart.reduce((a, b) => a + b.quantity, 0)}
-        onOpenCart={() => setIsCartOpen(true)}
-        onOpenQrModal={() => setIsQrModalOpen(true)}
-        settings={settings}
-        activeOrdersCount={activeOrdersCount}
-        currentUser={currentUser}
-        onOpenLogin={() => setIsLoginModalOpen(true)}
-        onLogout={() => {
-          authService.logout();
-          setCurrentUser(null);
-          setMode('cliente');
-        }}
-      />
-
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6">
-        {/* CUSTOMER MODE */}
-        {mode === 'cliente' && (
-          <>
-            {clienteTab === 'menu' && (
-              <CustomerMenu
-                menuItems={menuItems}
-                settings={settings}
-                cart={cart}
-                onOpenItemCustomize={(item) => setCustomizingItem(item)}
-                onOpenCart={() => setIsCartOpen(true)}
-                onViewOrderTracking={() => setClienteTab('tracking')}
-                activeOrderCount={activeOrdersCount}
-              />
-            )}
-
-            {clienteTab === 'tracking' && (
-              <>
-                {currentTrackingOrder ? (
-                  <CustomerOrderTracker
-                    order={currentTrackingOrder}
-                    settings={settings}
-                    onBackToMenu={() => setClienteTab('menu')}
-                  />
-                ) : (
-                  <div className="max-w-md mx-auto card-3d rounded-3xl text-center p-10 my-10 space-y-4">
-                    <p className="text-base text-stone-700 font-bold">
-                      Você ainda não tem nenhum pedido em andamento.
-                    </p>
-                    <button
-                      onClick={() => setClienteTab('menu')}
-                      className="px-5 py-3 btn-3d-amber rounded-2xl text-xs font-bold cursor-pointer"
-                    >
-                      Ver Cardápio & Fazer Pedido
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </>
+      <main className="flex-1">
+        {route === 'home' && (
+          <StoreHome
+            products={products}
+            testimonials={testimonials}
+            settings={settings}
+            selectedCategory={selectedCategory}
+            searchQuery={searchQuery}
+            onSelectCategory={handleSelectCategory}
+            onClearSearch={() => setSearchQuery('')}
+            onOpenProduct={handleOpenProduct}
+            onAddToCart={handleAddToCart}
+            onDownloadFree={handleDownloadFree}
+            onOpenClub={() => setClubOpen(true)}
+            onCopyCoupon={handleCopyCoupon}
+          />
         )}
 
-        {/* MANAGEMENT / GESTÃO MODE */}
-        {mode === 'gestao' && (
-          <>
-            {!currentUser ? (
-              <div className="max-w-md mx-auto my-12 card-3d rounded-3xl p-8 text-center space-y-4">
-                <div className="w-14 h-14 rounded-2xl btn-3d-amber flex items-center justify-center mx-auto">
-                  <Lock className="w-7 h-7 text-white" />
-                </div>
-                <h3 className="text-xl font-black font-heading text-stone-900">
-                  Área Restrita da Gerência
-                </h3>
-                <p className="text-xs text-stone-600 leading-relaxed">
-                  Esta seção é protegida por autenticação no servidor e reservada exclusivamente para a gerência e equipe.
-                </p>
-                <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5">
-                  <button
-                    onClick={() => setIsLoginModalOpen(true)}
-                    className="w-full sm:w-auto px-5 py-3 btn-3d-amber rounded-xl text-xs font-bold cursor-pointer"
-                  >
-                    Entrar na Gerência
-                  </button>
-                  <button
-                    onClick={() => setMode('cliente')}
-                    className="w-full sm:w-auto px-4 py-3 btn-3d-white rounded-xl text-xs font-bold cursor-pointer"
-                  >
-                    Voltar ao Cardápio
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-6">
-                {gestaoTab === 'kds' && (
-                  <KitchenKanban
-                    orders={orders}
-                    settings={settings}
-                    onUpdateStatus={handleUpdateOrderStatus}
-                    onSelectPrintOrder={handleManualPrintOrder}
-                  />
-                )}
+        {route === 'product' && selectedProduct && (
+          <ProductDetailView
+            product={selectedProduct}
+            allProducts={products}
+            onBack={() => navigate('home')}
+            onSelectCategory={handleSelectCategory}
+            onOpenProduct={handleOpenProduct}
+            onAddToCart={handleAddToCart}
+            onDownloadFree={handleDownloadFree}
+          />
+        )}
 
-                {gestaoTab === 'comandas' && (
-                  <WaiterOrderPad
-                    menuItems={menuItems}
-                    settings={settings}
-                    orders={orders}
-                    onOrderCreated={handlePosOrderCreated}
-                    onAppendItemsToOrder={handleAppendItemsToOrder}
-                    onCloseAccount={handleCloseAccount}
-                    onPrintReceipt={handleManualPrintOrder}
-                  />
-                )}
+        {route === 'checkout' && (
+          <CheckoutView
+            items={cart}
+            products={products}
+            settings={settings}
+            user={user}
+            appliedCoupon={appliedCoupon}
+            couponError={couponError}
+            onApplyCoupon={handleApplyCoupon}
+            onRemoveCoupon={() => setAppliedCoupon(null)}
+            onBack={() => navigate('home')}
+            onOpenLogin={() => setLoginOpen(true)}
+            onOrderCompleted={handleOrderCompleted}
+          />
+        )}
 
-                {gestaoTab === 'pos' && (
-                  <PosTerminal
-                    menuItems={menuItems}
-                    settings={settings}
-                    onOrderCreated={handlePosOrderCreated}
-                  />
-                )}
+        {route === 'downloads' && (
+          <DownloadsArea
+            user={user}
+            products={products}
+            lastOrder={lastOrder}
+            onBack={() => navigate('home')}
+            onOpenLogin={() => setLoginOpen(true)}
+            onOpenClub={() => setClubOpen(true)}
+          />
+        )}
 
-                {gestaoTab === 'menu' && (
-                  <MenuEditor
-                    menuItems={menuItems}
-                    extras={extras}
-                    onSaveItem={handleSaveMenuItem}
-                    onBulkSaveItems={handleBulkSaveMenuItems}
-                    onDeleteItem={handleDeleteMenuItem}
-                    onToggleAvailability={handleToggleItemAvailability}
-                    onSaveExtra={handleSaveExtra}
-                    onDeleteExtra={handleDeleteExtra}
-                    onRefreshSync={refreshSync}
-                    syncStatus={syncStatus}
-                  />
-                )}
-
-                {gestaoTab === 'financeiro' && <FinancialReports orders={orders} />}
-
-                {gestaoTab === 'config' && (
-                  <StoreSettingsView settings={settings} onSaveSettings={handleSaveSettings} />
-                )}
-              </div>
-            )}
-          </>
+        {route === 'admin' && authService.isStaff(user) && (
+          <AdminPanel
+            products={products}
+            settings={settings}
+            onBack={() => navigate('home')}
+            onCatalogUpdated={(nextProducts, nextCoupons, nextSettings) => {
+              setProducts(nextProducts);
+              if (nextCoupons) setCoupons(nextCoupons);
+              if (nextSettings) setSettings(nextSettings);
+            }}
+          />
         )}
       </main>
 
-      {/* Item Customization Modal */}
-      {customizingItem && (
-        <CustomizeModal
-          item={customizingItem}
-          availableExtras={extras}
-          onClose={() => setCustomizingItem(null)}
-          onAddToCart={handleAddToCart}
-        />
-      )}
+      <StoreFooter
+        settings={settings}
+        contactModalOpen={contactOpen}
+        onOpenContactModal={() => setContactOpen(true)}
+        onCloseContactModal={() => setContactOpen(false)}
+      />
 
-      {/* Cart & Checkout Slide / Modal */}
-      {isCartOpen && (
-        <CartCheckoutModal
-          cart={cart}
-          settings={settings}
-          onClose={() => setIsCartOpen(false)}
-          onUpdateQuantity={handleUpdateCartQuantity}
-          onRemoveItem={handleRemoveCartItem}
-          onClearCart={handleClearCart}
-          onCreateOrder={handleCreateOrder}
-          onViewOrderTracking={(orderId) => {
-            setTrackingOrderId(orderId);
-            setClienteTab('tracking');
-          }}
-        />
-      )}
-
-      {/* Login Modal for Owner & Team */}
-      <LoginModal
-        isOpen={isLoginModalOpen}
-        onClose={() => setIsLoginModalOpen(false)}
-        onLoginSuccess={(user) => {
-          setCurrentUser(user);
-          setMode('gestao');
+      {/* Slide-over Bag Drawer */}
+      <CartDrawer
+        open={cartOpen}
+        items={cart}
+        appliedCoupon={appliedCoupon}
+        couponError={couponError}
+        onClose={() => setCartOpen(false)}
+        onUpdateQty={handleUpdateQty}
+        onRemoveItem={handleRemoveItem}
+        onApplyCoupon={handleApplyCoupon}
+        onRemoveCoupon={() => setAppliedCoupon(null)}
+        onProceedToCheckout={() => {
+          setCartOpen(false);
+          navigate('checkout');
         }}
       />
 
-      {/* QR Code Modal for Tables & Counter */}
-      <QrCodeCard
+      {/* Clube de Assinatura Modal */}
+      <ClubModal
+        open={clubOpen}
         settings={settings}
-        isOpen={isQrModalOpen}
-        onClose={() => setIsQrModalOpen(false)}
+        user={user}
+        onClose={() => setClubOpen(false)}
+        onOpenLogin={() => setLoginOpen(true)}
+        onSubscribed={(updatedUser) => {
+          setUser(updatedUser);
+          setRoute('downloads');
+          showToast('Clube Um Minuto ativado! Todos os downloads estão liberados.');
+        }}
       />
 
-      {/* Footer */}
-      <footer className="border-t border-stone-200/80 bg-white/80 py-6 mt-12 text-xs text-stone-500">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-bold text-stone-800">{settings.storeName}</span>
-            <span aria-hidden="true">·</span>
-            <span>{settings.address}</span>
-            <span aria-hidden="true">·</span>
-            <span>WhatsApp: {settings.whatsappNumber}</span>
-          </div>
+      {/* Login / Register Modal */}
+      <LoginModal
+        open={loginOpen}
+        onClose={() => setLoginOpen(false)}
+        onSuccess={(loggedUser) => {
+          setUser(loggedUser);
+          setLoginOpen(false);
+          if (loggedUser.role === 'ADMIN' || loggedUser.role === 'GERENTE') {
+            setRoute('admin');
+            showToast(`Bem-vindo(a), ${loggedUser.name}! Painel de gestão aberto.`);
+          } else {
+            showToast(`Bem-vinda, ${loggedUser.name}!`);
+          }
+        }}
+      />
 
-          {currentUser && (
-            <div className="flex items-center gap-3">
-              {confirmingReset ? (
-                <div className="flex items-center gap-2">
-                  <span className="text-stone-700 font-semibold">Restaurar padrão?</span>
-                  <button
-                    onClick={handleResetDemoData}
-                    className="px-2.5 py-1 rounded-lg bg-red-600 text-white font-bold cursor-pointer"
-                  >
-                    Sim
-                  </button>
-                  <button
-                    onClick={() => setConfirmingReset(false)}
-                    className="px-2.5 py-1 rounded-lg bg-stone-200 text-stone-700 font-semibold cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={() => setConfirmingReset(true)}
-                  className="flex items-center gap-1 text-stone-400 hover:text-stone-700 transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Restaurar Padrão</span>
-                </button>
-              )}
-            </div>
-          )}
+      {/* Floating WhatsApp & Bag */}
+      <WhatsAppWidget
+        settings={settings}
+        cartCount={cartCount}
+        onOpenCart={() => setCartOpen(true)}
+        hideBagButton={route === 'checkout' || route === 'admin'}
+      />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed top-14 right-4 z-50 bg-purple-900 text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-xl border border-purple-700 flex items-center gap-2 max-w-xs">
+          <Check className="w-4 h-4 text-yellow-300 shrink-0" />
+          <span>{toast}</span>
         </div>
-      </footer>
-
-      <PWAInstallBanner />
+      )}
     </div>
   );
 }
+
+export default App;
