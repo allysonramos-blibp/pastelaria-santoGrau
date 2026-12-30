@@ -94,14 +94,14 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
               {isStaff && (
                 <button
                   onClick={() => onNavigate('admin')}
-                  className={`hidden sm:inline-flex items-center gap-1 ml-2 px-2 py-0.5 rounded-md font-bold transition-colors ${
+                  className={`inline-flex items-center gap-1 ml-1 sm:ml-2 px-2 py-0.5 rounded-md font-bold transition-colors shrink-0 ${
                     activeRoute === 'admin'
                       ? 'bg-yellow-300 text-purple-900'
                       : 'bg-white/15 hover:bg-white/25 text-white'
                   }`}
                 >
                   <Settings className="w-3 h-3" />
-                  Painel ADM
+                  <span>Painel</span>
                 </button>
               )}
             </div>

@@ -1,22 +1,25 @@
 import { AuthUser } from '../types';
 
-const SESSION_KEY = 'um_minuto_session_v1';
+const LEGACY_SESSION_KEY = 'um_minuto_session_v1';
 
 interface StoredSession {
   token: string;
   user: AuthUser;
 }
 
-function readSession(): StoredSession | null {
-  try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed?.token || !parsed?.user) return null;
-    return parsed as StoredSession;
-  } catch {
-    return null;
+let memorySession: StoredSession | null = null;
+
+// Clean up any legacy token previously saved in localStorage
+try {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    window.localStorage.removeItem(LEGACY_SESSION_KEY);
   }
+} catch {
+  // ignore storage access errors
+}
+
+function readSession(): StoredSession | null {
+  return memorySession;
 }
 
 export const authService = {
@@ -33,11 +36,11 @@ export const authService = {
   },
 
   saveSession(token: string, user: AuthUser): void {
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ token, user }));
+    memorySession = { token, user };
   },
 
   clearSession(): void {
-    localStorage.removeItem(SESSION_KEY);
+    memorySession = null;
   },
 
   isStaff(user: AuthUser | null = null): boolean {
@@ -61,6 +64,13 @@ export const authService = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: cleanUser, password: cleanPass }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        return {
+          success: false,
+          error: 'O servidor da loja não respondeu neste endereço. Atualize o deploy no Vercel e tente novamente.',
+        };
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.token || !data?.user) {
         return {
@@ -90,6 +100,13 @@ export const authService = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        return {
+          success: false,
+          error: 'O servidor da loja não respondeu neste endereço. Atualize o deploy no Vercel e tente novamente.',
+        };
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.token || !data?.user) {
         return {

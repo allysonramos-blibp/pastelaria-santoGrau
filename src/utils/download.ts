@@ -98,7 +98,112 @@ function buildPrintableHtml(product: Product): string {
 </html>`;
 }
 
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [header, base64] = dataUrl.split(',');
+  const mimeMatch = header?.match(/data:([^;]+)/);
+  const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+  const binary = atob(base64 || '');
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
 export async function downloadProductKit(product: Product): Promise<void> {
+  try {
+    const { apiService } = await import('../services/api');
+    const custom = await apiService.getProductFile(product.id);
+
+    // Multi-file pasta/kit bundle: package all real PDFs into a single .ZIP
+    if (custom?.bundleFiles && custom.bundleFiles.length > 0) {
+      const zip = new JSZip();
+      const safeBase =
+        (custom.fileName || product.fileName || product.slug || 'um-minuto-kit')
+          .replace(/\.(zip|pdf)$/i, '');
+      const externalLinks: string[] = [];
+      let addedFiles = 0;
+
+      for (const item of custom.bundleFiles) {
+        const entryName = item.fileName || `${item.productId}.pdf`;
+        if (item.fileDataUrl) {
+          zip.file(entryName, dataUrlToBlob(item.fileDataUrl));
+          addedFiles += 1;
+        } else if (item.downloadUrl && item.downloadUrl.startsWith('/')) {
+          const resp = await fetch(item.downloadUrl);
+          if (resp.ok) {
+            const blob = await resp.blob();
+            zip.file(entryName, blob);
+            addedFiles += 1;
+          }
+        } else if (item.downloadUrl && /^https?:\/\//i.test(item.downloadUrl)) {
+          externalLinks.push(`- ${item.name}: ${item.downloadUrl}`);
+        }
+      }
+
+      const readmeLines = [
+        `UM MINUTO — RECURSOS PEDAGÓGICOS`,
+        `Pasta Completa: ${product.name}`,
+        ``,
+        `Arquivos inclusos (${custom.bundleFiles.length}):`,
+        ...custom.bundleFiles.map((f, idx) => `  ${idx + 1}. ${f.name} (${f.fileName})`),
+        ...(externalLinks.length > 0
+          ? [``, `Links externos inclusos:`, ...externalLinks]
+          : []),
+        ``,
+        `Todos os arquivos em PDF estão prontos para imprimir em papel A4.`,
+        `Com carinho, Equipe Um Minuto.`,
+      ];
+      zip.file('LEIA-ME-Conteudo-da-Pasta.txt', readmeLines.join('\n'));
+
+      if (addedFiles > 0 || externalLinks.length > 0) {
+        const blob = await zip.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${safeBase}.zip`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        return;
+      }
+    }
+
+    if (custom?.fileDataUrl) {
+      const link = document.createElement('a');
+      link.href = custom.fileDataUrl;
+      link.download = custom.fileName || product.fileName || `${product.slug || 'material'}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
+    if (custom?.downloadUrl) {
+      if (custom.downloadUrl.startsWith('/')) {
+        const link = document.createElement('a');
+        link.href = custom.downloadUrl;
+        link.download = custom.fileName || product.fileName || `${product.slug || 'material'}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        return;
+      }
+      if (/^https?:\/\//i.test(custom.downloadUrl)) {
+        const link = document.createElement('a');
+        link.href = custom.downloadUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        return;
+      }
+    }
+  } catch {
+    // Fallback to generated printable ZIP kit
+  }
+
   const zip = new JSZip();
   const safeBase = product.fileName.replace(/\.pdf$/i, '') || product.slug || 'um-minuto-kit';
 

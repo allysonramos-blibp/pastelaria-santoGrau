@@ -34,6 +34,38 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   onDownloadFree,
 }) => {
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
+
+  React.useEffect(() => {
+    setActiveImageIdx(0);
+  }, [product.id]);
+
+  const galleryImages = useMemo(() => {
+    if (product.gallery && product.gallery.length > 0) return product.gallery;
+    if (product.imageUrl) return [product.imageUrl];
+    return [];
+  }, [product]);
+
+  const activeImageUrl = galleryImages[activeImageIdx] || product.imageUrl;
+
+  const bundleChildren = useMemo(() => {
+    if (!product.bundleProductIds || product.bundleProductIds.length === 0) return [];
+    return product.bundleProductIds
+      .map((cid) => allProducts.find((p) => p.id === cid))
+      .filter((p): p is Product => Boolean(p));
+  }, [allProducts, product]);
+
+  const parentBundle = useMemo(
+    () =>
+      allProducts.find(
+        (p) =>
+          p.id !== product.id &&
+          p.available !== false &&
+          Array.isArray(p.bundleProductIds) &&
+          p.bundleProductIds.includes(product.id)
+      ) || null,
+    [allProducts, product]
+  );
 
   const related = useMemo(
     () =>
@@ -79,21 +111,29 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
             onClick={() => setZoomOpen(true)}
             className="relative block w-full aspect-square rounded-3xl overflow-hidden card-soft p-3 group"
           >
-            <ProductCoverVisual product={product} />
+            <ProductCoverVisual product={product} imageUrl={activeImageUrl} />
             <span className="absolute bottom-5 right-5 bg-white/90 text-purple-800 p-2 rounded-xl shadow group-hover:scale-110 transition-transform">
               <ZoomIn className="w-4 h-4" />
             </span>
           </button>
 
           <div className="grid grid-cols-3 gap-2">
-            {[0, 1, 2].map((idx) => (
-              <div
-                key={idx}
-                className="aspect-square rounded-xl overflow-hidden border border-purple-200 bg-white p-1.5 opacity-90"
-              >
-                <ProductCoverVisual product={product} compact />
-              </div>
-            ))}
+            {(galleryImages.length > 0 ? galleryImages : [undefined, undefined, undefined]).map(
+              (img, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActiveImageIdx(idx)}
+                  className={`aspect-square rounded-xl overflow-hidden border-2 bg-white p-1 transition-all ${
+                    activeImageIdx === idx
+                      ? 'border-purple-600 shadow-sm'
+                      : 'border-purple-200 opacity-80 hover:opacity-100'
+                  }`}
+                >
+                  <ProductCoverVisual product={product} imageUrl={img} compact />
+                </button>
+              )
+            )}
           </div>
         </div>
 
@@ -191,6 +231,59 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
               Adicionar à Sacola
             </button>
           )}
+
+          {/* Upsell banner when viewing an individual PDF that is part of a full folder bundle */}
+          {parentBundle && (
+            <div className="rounded-2xl bg-purple-50 border-2 border-purple-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="text-[11px] font-extrabold uppercase text-purple-700">
+                  Economize levando a pasta completa
+                </div>
+                <div className="font-display font-bold text-sm text-purple-950">
+                  {parentBundle.name} — por apenas{' '}
+                  <span className="font-mono text-pink-600">{formatBRL(parentBundle.price)}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenProduct(parentBundle)}
+                className="btn-purple text-xs font-bold px-4 py-2.5 rounded-xl shrink-0"
+              >
+                Ver Pasta Completa
+              </button>
+            </div>
+          )}
+
+          {/* Included PDFs list when viewing a bundle product */}
+          {bundleChildren.length > 0 && (
+            <div className="rounded-2xl bg-white border border-purple-200 p-4 space-y-2.5">
+              <div className="font-display font-bold text-sm text-purple-950">
+                Arquivos inclusos nesta pasta ({bundleChildren.length} PDFs — também vendidos avulsos):
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {bundleChildren.map((child) => (
+                  <button
+                    key={child.id}
+                    type="button"
+                    onClick={() => onOpenProduct(child)}
+                    className="flex items-center gap-2.5 p-2 rounded-xl border border-purple-100 hover:border-purple-300 hover:bg-purple-50/60 text-left transition-colors"
+                  >
+                    <div className="w-12 h-12 shrink-0">
+                      <ProductCoverVisual product={child} compact />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold text-xs text-purple-950 line-clamp-1">
+                        {child.name}
+                      </div>
+                      <div className="text-[11px] text-purple-600">
+                        {child.pagesCount} págs · avulso {formatBRL(child.price)}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -240,7 +333,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
             >
               <X className="w-5 h-5" />
             </button>
-            <ProductCoverVisual product={product} />
+            <ProductCoverVisual product={product} imageUrl={activeImageUrl} />
           </div>
         </div>
       )}

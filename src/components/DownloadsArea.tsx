@@ -59,9 +59,16 @@ export const DownloadsArea: React.FC<DownloadsAreaProps> = ({
     orders
       .filter((o) => o.downloadUnlocked || o.status === 'pago')
       .forEach((o) => (o.items || []).forEach((item) => ids.add(item.productId)));
-    if (lastOrder) {
+    if (lastOrder && (lastOrder.status === 'pago' || lastOrder.downloadUnlocked)) {
       (lastOrder.items || []).forEach((item) => ids.add(item.productId));
     }
+    // Expand any purchased bundle/folder into its child individual PDFs
+    Array.from(ids).forEach((pid) => {
+      const found = products.find((p) => p.id === pid);
+      if (found?.bundleProductIds?.length) {
+        found.bundleProductIds.forEach((childId) => ids.add(childId));
+      }
+    });
     return ids;
   }, [products, user, orders, lastOrder]);
 
@@ -173,6 +180,11 @@ export const DownloadsArea: React.FC<DownloadsAreaProps> = ({
                   <ProductCoverVisual product={product} compact />
                 </div>
                 <div className="flex-1 min-w-0 space-y-2">
+                  {product.bundleProductIds && product.bundleProductIds.length > 0 && (
+                    <span className="inline-block text-[10px] font-extrabold uppercase bg-purple-100 text-purple-800 px-2 py-0.5 rounded-full">
+                      Pasta Completa ({product.bundleProductIds.length} PDFs)
+                    </span>
+                  )}
                   <h3 className="font-display font-semibold text-sm text-purple-950 line-clamp-2 leading-tight">
                     {product.name}
                   </h3>
@@ -183,7 +195,11 @@ export const DownloadsArea: React.FC<DownloadsAreaProps> = ({
                     className="w-full btn-yellow font-bold text-xs py-2 rounded-xl inline-flex items-center justify-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    {downloadingId === product.id ? 'Gerando kit...' : 'Baixar Material'}
+                    {downloadingId === product.id
+                      ? 'Preparando...'
+                      : product.bundleProductIds && product.bundleProductIds.length > 0
+                      ? 'Baixar Pasta (.ZIP)'
+                      : 'Baixar PDF'}
                   </button>
                 </div>
               </div>

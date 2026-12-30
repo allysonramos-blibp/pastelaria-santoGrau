@@ -1,4 +1,5 @@
 export type ProductCategory =
+  | 'kit_sala'
   | 'educacao_infantil'
   | 'educacao_especial'
   | 'pedagogicos'
@@ -41,10 +42,14 @@ export interface Product {
   format: string;
   bnccCodes?: string[];
   fileName: string;
+  downloadUrl?: string;
+  fileDataUrl?: string;
+  hasCustomFile?: boolean;
   themeColor: string;
   coverVariant: CoverVariant;
   imageUrl?: string;
   gallery?: string[];
+  bundleProductIds?: string[];
   createdAt?: string;
 }
 
@@ -100,6 +105,14 @@ export interface DigitalOrder {
   downloadUnlocked: boolean;
   isSubscriptionOrder?: boolean;
   subscriptionPlan?: 'mensal' | 'anual' | null;
+  paymentProvider?: 'mercadopago' | 'pix_manual' | 'free';
+  mpPaymentId?: string;
+  mpStatus?: string;
+  pixQrCode?: string;
+  pixQrCodeBase64?: string;
+  pixTicketUrl?: string;
+  pixExpiresAt?: string | null;
+  paidAt?: string;
   createdAt: string;
 }
 

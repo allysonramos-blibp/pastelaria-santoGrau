@@ -254,6 +254,20 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({
                   <Send className="w-4 h-4" />
                   {sending ? 'Enviando...' : 'Enviar Mensagem'}
                 </button>
+                <a
+                  href={buildWhatsAppUrl(
+                    settings.whatsappNumber,
+                    text.trim()
+                      ? `Olá! Sou ${name.trim() || 'cliente'}. ${text.trim()}`
+                      : 'Olá! Vim pelo site Um Minuto e gostaria de falar com vocês.'
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full bg-[#25D366] hover:bg-[#1ebe5a] text-white font-bold text-sm py-2.5 rounded-xl flex items-center justify-center gap-2 transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  Preferir falar direto no WhatsApp
+                </a>
               </form>
             )}
           </div>

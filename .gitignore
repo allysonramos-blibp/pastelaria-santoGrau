@@ -13,3 +13,5 @@ target/
 .vscode/
 dev-dist/
 .aistudio/
+storage/database.json
+public/assets/aistudio/Screenshot_*.jpg

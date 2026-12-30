@@ -26,6 +26,18 @@ export function sanitizePhone(phone: string): string {
 
 export function buildWhatsAppUrl(phone: string, text: string): string {
   const digits = sanitizePhone(phone) || '5511999998888';
-  const full = digits.startsWith('55') ? digits : `55${digits}`;
+  const full = digits.length >= 12 && digits.startsWith('55') ? digits : `55${digits}`;
   return `https://wa.me/${full}?text=${encodeURIComponent(text)}`;
+}
+
+export function formatPhoneDisplay(phone: string): string {
+  const digits = sanitizePhone(phone);
+  const local = digits.length >= 12 && digits.startsWith('55') ? digits.slice(2) : digits;
+  if (local.length === 11) {
+    return `(${local.slice(0, 2)}) ${local.slice(2, 7)}-${local.slice(7)}`;
+  }
+  if (local.length === 10) {
+    return `(${local.slice(0, 2)}) ${local.slice(2, 6)}-${local.slice(6)}`;
+  }
+  return phone || '';
 }

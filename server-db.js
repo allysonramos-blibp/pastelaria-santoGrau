@@ -9,7 +9,10 @@ const { Pool } = pg;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const storageDir = path.join(__dirname, 'storage');
+const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const bundledStorageDir = path.join(__dirname, 'storage');
+const bundledDbFile = path.join(bundledStorageDir, 'database.json');
+const storageDir = isServerless ? path.join('/tmp', 'um-minuto-storage') : bundledStorageDir;
 const dbFile = path.join(storageDir, 'database.json');
 
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -45,6 +48,8 @@ export function verifyPassword(password, stored) {
 
 let pgPool = null;
 let pgInitialized = false;
+let pgInitPromise = Promise.resolve();
+let lastPgWritePromise = Promise.resolve();
 
 if (DATABASE_URL) {
   try {
@@ -53,7 +58,7 @@ if (DATABASE_URL) {
       ssl: { rejectUnauthorized: false },
       connectionTimeoutMillis: 5000,
     });
-    pgPool
+    pgInitPromise = pgPool
       .query(`
         CREATE TABLE IF NOT EXISTS um_minuto_store (
           id VARCHAR(50) PRIMARY KEY,
@@ -81,6 +86,29 @@ if (DATABASE_URL) {
       });
   } catch (err) {
     console.warn('Falha ao inicializar pool Postgres:', err.message);
+  }
+}
+
+export async function ensureDbReady() {
+  await pgInitPromise;
+  if (isServerless && pgPool && pgInitialized) {
+    try {
+      const res = await pgPool.query('SELECT data FROM um_minuto_store WHERE id = $1', ['catalog']);
+      if (res.rows[0]?.data) {
+        ensureDb();
+        fs.writeFileSync(dbFile, JSON.stringify(res.rows[0].data, null, 2), 'utf-8');
+      }
+    } catch (err) {
+      console.warn('Aviso ao sincronizar leitura Postgres:', err.message);
+    }
+  }
+}
+
+export async function flushPendingWrites() {
+  try {
+    await lastPgWritePromise;
+  } catch {
+    // already logged
   }
 }
 
@@ -124,6 +152,274 @@ const DEFAULT_COUPONS = [
 ];
 
 const DEFAULT_PRODUCTS = [
+  {
+    id: 'prod-kit-sala-capivaras-completo',
+    name: 'Kit Sala Capivaras Completo — Pasta com 6 Arquivos',
+    slug: 'kit-sala-capivaras-completo-6-arquivos',
+    category: 'kit_sala',
+    price: 15.0,
+    originalPrice: 40.4,
+    isFree: false,
+    isNew: true,
+    available: true,
+    shortDescription:
+      'Pasta completa com os 6 PDFs do tema Capivaras (99 páginas): Alfabeto 4 Formas, Numerais 0 a 20, Calendário 2027, Cores, Formas Geométricas e Elementos Decorativos.',
+    fullDescription:
+      'Olá Prô! Leve a pasta completa do Kit Sala Capivaras com todos os 6 arquivos em PDF (99 páginas em alta resolução A4) por apenas R$ 15,00! Você economiza mais de 60% em relação aos arquivos avulsos e baixa tudo junto em 1 clique — pronto para decorar toda a sua sala de aula com harmonia e fofura.',
+    contents: [
+      'Alfabeto das Capivaras — 4 Formas (27 págs A–Z)',
+      'Numerais Capivaras 0 a 20 (21 págs ilustradas)',
+      'Calendário 2027 — Tema Capivaras (12 meses completos)',
+      'Cores das Capivaras (9 cartazes A4 com 4 exemplos cada)',
+      'Formas Geométricas Capivaras (10 cartazes A4)',
+      'Elementos Decorativos Capivaras (20 páginas de ilustrações em alta qualidade)',
+      'Download imediato da pasta completa (.ZIP com todos os 6 PDFs + liberação individual)',
+    ],
+    pagesCount: 99,
+    ageRange: '3 a 8 anos',
+    format: 'Pasta ZIP com 6 PDFs (A4)',
+    bnccCodes: ['EI03EF09', 'EI03ET07', 'EF01LP04', 'EF01MA01'],
+    fileName: 'Um-Minuto-Kit-Sala-Capivaras-Completo.zip',
+    themeColor: '#16a34a',
+    coverVariant: 'combo',
+    imageUrl: '/assets/previews/elementos-capivaras-1.jpg',
+    gallery: [
+      '/assets/previews/elementos-capivaras-1.jpg',
+      '/assets/previews/alfabeto-capivaras-1.jpg',
+      '/assets/previews/numerais-capivaras-2.jpg',
+      '/assets/previews/cores-capivaras-1.jpg',
+      '/assets/previews/formas-capivaras-1.jpg',
+      '/assets/previews/calendario-capivaras-1.jpg',
+    ],
+    bundleProductIds: [
+      'prod-alfabeto-capivaras',
+      'prod-numerais-capivaras',
+      'prod-calendario-2027-capivaras',
+      'prod-cores-capivaras',
+      'prod-formas-capivaras',
+      'prod-elementos-capivaras',
+    ],
+    createdAt: '2026-12-29T13:30:00.000Z',
+  },
+  {
+    id: 'prod-alfabeto-capivaras',
+    name: 'Alfabeto das Capivaras — 4 Formas',
+    slug: 'alfabeto-das-capivaras-4-formas',
+    category: 'kit_sala',
+    price: 7.9,
+    originalPrice: 12.0,
+    isFree: false,
+    isNew: true,
+    available: true,
+    shortDescription:
+      'Alfabeto de parede completo de A a Z com capivara fofa, figuras coloridas e as 4 formas da letra.',
+    fullDescription:
+      'Olá Prô! Encante sua turma com o Alfabeto das Capivaras — 4 Formas! Cada ficha traz a letra em destaque, ilustração associativa (A de Anel até Z de Zebra), nossa capivara mascote e o quadro pontilhado com letra bastão e cursiva (maiúscula e minúscula). Pronto para imprimir em A4!',
+    contents: [
+      '26 fichas ilustradas de A a Z em alta resolução (A4)',
+      'As 4 formas da letra (bastão e cursiva, maiúscula e minúscula)',
+      'Palavra-chave com letra inicial destacada em vermelho',
+      'Moldura temática verde e mascote capivara em todas as páginas',
+      'Pronto para decorar parede da sala de aula ou usar como cartões',
+    ],
+    pagesCount: 27,
+    ageRange: '4 a 8 anos',
+    format: 'PDF Alta Resolução (A4)',
+    bnccCodes: ['EI03EF09', 'EF01LP04', 'EF01LP10'],
+    fileName: 'Um-Minuto-Alfabeto-das-Capivaras-4-Formas.pdf',
+    downloadUrl: '/assets/aistudio/Alfabeto_das_Capivaras_4_Formas.pdf_20261229_131751_0000_376fcbe5.pdf',
+    themeColor: '#16a34a',
+    coverVariant: 'espaco',
+    imageUrl: '/assets/previews/alfabeto-capivaras-1.jpg',
+    gallery: [
+      '/assets/previews/alfabeto-capivaras-1.jpg',
+      '/assets/previews/alfabeto-capivaras-2.jpg',
+      '/assets/previews/alfabeto-capivaras-3.jpg',
+    ],
+    createdAt: '2026-12-29T13:26:00.000Z',
+  },
+  {
+    id: 'prod-numerais-capivaras',
+    name: 'Numerais Capivaras — 0 a 20',
+    slug: 'numerais-capivaras-0-a-20',
+    category: 'kit_sala',
+    price: 6.9,
+    originalPrice: 10.0,
+    isFree: false,
+    isNew: true,
+    available: true,
+    shortDescription:
+      'Cartazes de numerais de 0 a 20 com números grandes, escrita por extenso e capivara ilustrada.',
+    fullDescription:
+      'Trabalhe contagem, reconhecimento numérico e leitura por extenso (ZERO até VINTE) com os cartazes de Numerais Capivaras! Combinam perfeitamente com o Alfabeto e demais itens do Kit Sala Capivaras.',
+    contents: [
+      '21 fichas em A4 completas do numeral 0 ao 20',
+      'Números grandes e vibrantes para fácil visualização na sala',
+      'Nome do número escrito por extenso em caixa alta',
+      'Capivara fofa em cenários diferentes e moldura verde coordenada',
+    ],
+    pagesCount: 21,
+    ageRange: '3 a 7 anos',
+    format: 'PDF Alta Resolução (A4)',
+    bnccCodes: ['EI03ET07', 'EF01MA01', 'EF01MA02'],
+    fileName: 'Um-Minuto-Numerais-Capivaras-0-a-20.pdf',
+    downloadUrl: '/assets/aistudio/Numerais_Capivaras_0_a_20.pdf_20261229_132139_0000_c6343a7f.pdf',
+    themeColor: '#15803d',
+    coverVariant: 'espaco',
+    imageUrl: '/assets/previews/numerais-capivaras-2.jpg',
+    gallery: [
+      '/assets/previews/numerais-capivaras-2.jpg',
+      '/assets/previews/numerais-capivaras-1.jpg',
+      '/assets/previews/numerais-capivaras-3.jpg',
+    ],
+    createdAt: '2026-12-29T13:25:00.000Z',
+  },
+  {
+    id: 'prod-calendario-2027-capivaras',
+    name: 'Calendário 2027 — Tema Capivaras',
+    slug: 'calendario-2027-tema-capivaras',
+    category: 'kit_sala',
+    price: 6.9,
+    originalPrice: 10.0,
+    isFree: false,
+    isNew: true,
+    available: true,
+    shortDescription:
+      'Calendário anual 2027 completo (Janeiro a Dezembro) com ilustrações fofas de capivaras e fases da lua.',
+    fullDescription:
+      'Deixe a rotina da sua sala de aula ou mesa de estudos ainda mais fofa em 2027! São 12 páginas ilustradas com cenários diferentes de capivaras para cada mês do ano, com feriados em destaque e fases da lua.',
+    contents: [
+      '12 páginas completas de Janeiro a Dezembro de 2027',
+      'Ilustração exclusiva de capivaras diferente em cada mês',
+      'Números grandes e fáceis de ler para trabalhar noção temporal',
+      'Feriados e domingos destacados em vermelho + fases da lua',
+      'Ideal para painel de sala de aula, agenda escolar ou lembrancinha',
+    ],
+    pagesCount: 12,
+    ageRange: 'Todas as idades',
+    format: 'PDF Alta Resolução (A4)',
+    bnccCodes: ['EI03ET07', 'EF01MA17'],
+    fileName: 'Um-Minuto-Calendario-2027-Capivaras.pdf',
+    downloadUrl: '/assets/aistudio/Calend_rio_2027_capivaras_20261229_132013_0000_4766e561.pdf',
+    themeColor: '#db2777',
+    coverVariant: 'espaco',
+    imageUrl: '/assets/previews/calendario-capivaras-1.jpg',
+    gallery: [
+      '/assets/previews/calendario-capivaras-1.jpg',
+      '/assets/previews/calendario-capivaras-2.jpg',
+      '/assets/previews/calendario-capivaras-3.jpg',
+    ],
+    createdAt: '2026-12-29T13:24:00.000Z',
+  },
+  {
+    id: 'prod-cores-capivaras',
+    name: 'Cartazes das Cores — Tema Capivaras',
+    slug: 'cartazes-das-cores-tema-capivaras',
+    category: 'kit_sala',
+    price: 5.9,
+    originalPrice: 9.0,
+    isFree: false,
+    isNew: true,
+    available: true,
+    shortDescription:
+      '9 cartazes A4 das cores com capivara pintora no balde de tinta e 4 exemplos ilustrados em cada cor.',
+    fullDescription:
+      'Ensine as cores de forma encantadora! Cada cartaz traz uma capivara com pincel dentro da lata de tinta e 4 figuras associativas nomeadas (Vermelho, Amarelo, Azul, Verde, Laranja, Roxo, Marrom, Branco e Preto).',
+    contents: [
+      '9 cartazes A4 coloridos: Vermelho, Amarelo, Azul, Verde, Laranja, Roxo, Marrom, Branco e Preto',
+      '4 exemplos ilustrados e nomeados em cada página',
+      'Moldura coordenada na cor trabalhada para fixação visual',
+      'Pronto para imprimir e plastificar para parede ou rodinha',
+    ],
+    pagesCount: 9,
+    ageRange: '2 a 6 anos',
+    format: 'PDF Alta Resolução (A4)',
+    bnccCodes: ['EI02TS02', 'EI03ET01'],
+    fileName: 'Um-Minuto-Cores-Capivaras-A4.pdf',
+    downloadUrl: '/assets/aistudio/Cores__capivaras_A4.pdf_20261229_132404_0000_af102d81.pdf',
+    themeColor: '#e11d48',
+    coverVariant: 'alimentacao',
+    imageUrl: '/assets/previews/cores-capivaras-1.jpg',
+    gallery: [
+      '/assets/previews/cores-capivaras-1.jpg',
+      '/assets/previews/cores-capivaras-2.jpg',
+      '/assets/previews/cores-capivaras-3.jpg',
+    ],
+    createdAt: '2026-12-29T13:23:00.000Z',
+  },
+  {
+    id: 'prod-formas-capivaras',
+    name: 'Formas Geométricas — Tema Capivaras',
+    slug: 'formas-geometricas-tema-capivaras',
+    category: 'kit_sala',
+    price: 5.9,
+    originalPrice: 9.0,
+    isFree: false,
+    isNew: true,
+    available: true,
+    shortDescription:
+      '10 cartazes A4 com capivara fofa segurando cada forma geométrica: Círculo, Triângulo, Quadrado e mais.',
+    fullDescription:
+      'Deixe a parede de matemática da sua turma apaixonante! São 10 cartazes em A4 com ilustrações nítidas e nome da forma em destaque para Educação Infantil e 1º ano.',
+    contents: [
+      '10 cartazes A4: Círculo, Triângulo, Quadrado, Retângulo, Oval, Losango, Estrela, Coração, Trapézio e Hexágono',
+      'Ilustrações 3D encantadoras da capivara segurando cada forma',
+      'Moldura verde listrada combinando com todo o Kit Sala Capivaras',
+      'Pronto para imprimir em alta definição',
+    ],
+    pagesCount: 10,
+    ageRange: '3 a 7 anos',
+    format: 'PDF Alta Resolução (A4)',
+    bnccCodes: ['EI03ET05', 'EF01MA14'],
+    fileName: 'Um-Minuto-Formas-Geometricas-Capivaras.pdf',
+    downloadUrl: '/assets/aistudio/Formas_Geometricas_Capivaras_CORRIGIDO.pdf_20261229_132435_0000_fcffc59b.pdf',
+    themeColor: '#0d9488',
+    coverVariant: 'espaco',
+    imageUrl: '/assets/previews/formas-capivaras-1.jpg',
+    gallery: [
+      '/assets/previews/formas-capivaras-1.jpg',
+      '/assets/previews/formas-capivaras-2.jpg',
+      '/assets/previews/formas-capivaras-3.jpg',
+    ],
+    createdAt: '2026-12-29T13:22:00.000Z',
+  },
+  {
+    id: 'prod-elementos-capivaras',
+    name: 'Elementos Decorativos Capivaras (20 Páginas)',
+    slug: 'elementos-decorativos-capivaras-20-paginas',
+    category: 'kit_sala',
+    price: 6.9,
+    originalPrice: 10.0,
+    isFree: false,
+    isNew: true,
+    available: true,
+    shortDescription:
+      '20 páginas de capivaras escolares em alta qualidade para decorar porta, mural, crachás e cantinhos da sala.',
+    fullDescription:
+      'Personalize toda a sala de aula! Este pacote reúne 20 ilustrações grandes e sem achatamento de capivaras em cenas escolares (lendo, pintando, com mochila, óculos, livros e lousa) para recortar e decorar onde quiser.',
+    contents: [
+      '20 páginas A4 em alta qualidade sem achatamento',
+      'Capivaras escolares lendo, pintando, estudando e com mochila',
+      'Ideal para porta da sala, murais, cantinho da leitura e lembrancinhas',
+      'Fundo limpo pronto para recortar e laminar',
+    ],
+    pagesCount: 20,
+    ageRange: 'Todas as idades',
+    format: 'PDF Alta Resolução (A4)',
+    bnccCodes: ['EI03TS02'],
+    fileName: 'Um-Minuto-Elementos-Decorativos-Capivaras.pdf',
+    downloadUrl:
+      '/assets/aistudio/Elementos_Decorativos_Capivaras_20_Paginas_Alta_Qualidade_Sem_Achatamento_A_20261229_132514_0000_4d062c60.pdf',
+    themeColor: '#9333ea',
+    coverVariant: 'espaco',
+    imageUrl: '/assets/previews/elementos-capivaras-1.jpg',
+    gallery: [
+      '/assets/previews/elementos-capivaras-1.jpg',
+      '/assets/previews/elementos-capivaras-2.jpg',
+      '/assets/previews/elementos-capivaras-3.jpg',
+    ],
+    createdAt: '2026-12-29T13:21:00.000Z',
+  },
   {
     id: 'prod-cenario-circo',
     name: 'Cenário ABC – Tema Circo',
@@ -325,7 +621,7 @@ const DEFAULT_PRODUCTS = [
     id: 'prod-sala-espaco',
     name: 'Kit Sala Viajando pelo Espaço',
     slug: 'kit-sala-viajando-pelo-espaco',
-    category: 'educacao_infantil',
+    category: 'kit_sala',
     price: 20.0,
     isFree: false,
     isNew: false,
@@ -579,6 +875,14 @@ function ensureDb() {
     fs.mkdirSync(storageDir, { recursive: true });
   }
   if (!fs.existsSync(dbFile)) {
+    if (isServerless && fs.existsSync(bundledDbFile)) {
+      try {
+        fs.copyFileSync(bundledDbFile, dbFile);
+        return;
+      } catch {
+        // fallback to seed below
+      }
+    }
     fs.writeFileSync(dbFile, JSON.stringify(getInitialSeedData(), null, 2), 'utf-8');
   }
 }
@@ -621,6 +925,27 @@ export function readDb() {
       data.deletedProductIds = [];
       dirty = true;
     }
+    // Ensure newly added official Capivaras PDFs & complete bundle appear if not deleted by admin
+    const existingIds = new Set(data.products.map((p) => p.id));
+    const deletedSet = new Set(data.deletedProductIds);
+    const officialOrder = [
+      'prod-elementos-capivaras',
+      'prod-formas-capivaras',
+      'prod-cores-capivaras',
+      'prod-calendario-2027-capivaras',
+      'prod-numerais-capivaras',
+      'prod-alfabeto-capivaras',
+      'prod-kit-sala-capivaras-completo',
+    ];
+    for (const officialId of officialOrder) {
+      if (!existingIds.has(officialId) && !deletedSet.has(officialId)) {
+        const seedItem = DEFAULT_PRODUCTS.find((p) => p.id === officialId);
+        if (seedItem) {
+          data.products.unshift({ ...seedItem });
+          dirty = true;
+        }
+      }
+    }
     if (!Array.isArray(data.coupons)) {
       data.coupons = [...DEFAULT_COUPONS];
       dirty = true;
@@ -662,7 +987,7 @@ export function writeDb(data) {
   fs.writeFileSync(dbFile, JSON.stringify(data, null, 2), 'utf-8');
 
   if (pgPool && pgInitialized) {
-    pgPool
+    lastPgWritePromise = pgPool
       .query(
         `INSERT INTO um_minuto_store (id, data, updated_at)
          VALUES ('catalog', $1, NOW())
@@ -749,11 +1074,94 @@ function normalizeText(value) {
     .replace(/\s+/g, '');
 }
 
+function toPublicProduct(product, includePrivateLinks = false) {
+  const { fileDataUrl, downloadUrl, ...rest } = product;
+  const hasBundle = Array.isArray(product.bundleProductIds) && product.bundleProductIds.length > 0;
+  return {
+    ...rest,
+    ...(includePrivateLinks || product.isFree ? { downloadUrl: downloadUrl || '' } : {}),
+    hasCustomFile: Boolean(fileDataUrl || downloadUrl || hasBundle),
+  };
+}
+
+function expandProductIdsWithBundles(productIds, allProducts) {
+  const expanded = new Set(productIds || []);
+  for (const pid of Array.from(expanded)) {
+    const prod = (allProducts || []).find((p) => p.id === pid);
+    if (prod && Array.isArray(prod.bundleProductIds)) {
+      prod.bundleProductIds.forEach((childId) => expanded.add(childId));
+    }
+  }
+  return Array.from(expanded);
+}
+
 export const serverDb = {
-  getProducts() {
+  getProducts(includePrivateLinks = false) {
     const db = readDb();
     const deleted = new Set(db.deletedProductIds || []);
-    return (db.products || []).filter((p) => !deleted.has(p.id));
+    return (db.products || [])
+      .filter((p) => !deleted.has(p.id))
+      .map((p) => toPublicProduct(p, includePrivateLinks));
+  },
+
+  getProductFile(productId, authUser = null) {
+    const db = readDb();
+    const allProducts = db.products || [];
+    const product = allProducts.find((p) => p.id === productId);
+    if (!product) return { error: 'Material não encontrado.', status: 404 };
+
+    let allowed = Boolean(product.isFree);
+    if (!allowed && authUser) {
+      if (authUser.role === 'ADMIN' || authUser.role === 'GERENTE' || authUser.isSubscriber) {
+        allowed = true;
+      } else {
+        const cust = (db.customers || []).find(
+          (c) =>
+            c.id === authUser.id ||
+            c.email.toLowerCase() === String(authUser.email || '').toLowerCase()
+        );
+        const custUnlocked = expandProductIdsWithBundles(cust?.purchasedProductIds || [], allProducts);
+        if (cust?.isSubscriber || custUnlocked.includes(productId)) {
+          allowed = true;
+        } else {
+          const emailTarget = String(authUser.email || '').trim().toLowerCase();
+          allowed = (db.orders || []).some((o) => {
+            if (!(o.downloadUnlocked || o.status === 'pago')) return false;
+            if (String(o.customerEmail || '').trim().toLowerCase() !== emailTarget) return false;
+            const orderIds = expandProductIdsWithBundles(
+              (o.items || []).map((item) => item.productId),
+              allProducts
+            );
+            return orderIds.includes(productId);
+          });
+        }
+      }
+    }
+
+    if (!allowed) {
+      return { error: 'Adquira este material ou faça login para baixar.', status: 403 };
+    }
+
+    const bundleIds = Array.isArray(product.bundleProductIds) ? product.bundleProductIds : [];
+    const bundleFiles = bundleIds
+      .map((cid) => allProducts.find((p) => p.id === cid))
+      .filter(Boolean)
+      .map((child) => ({
+        productId: child.id,
+        name: child.name,
+        fileName: child.fileName || `${child.slug || 'material'}.pdf`,
+        downloadUrl: child.downloadUrl || '',
+        fileDataUrl: child.fileDataUrl || '',
+      }))
+      .filter((f) => Boolean(f.downloadUrl || f.fileDataUrl));
+
+    return {
+      status: 200,
+      fileName: product.fileName || `${product.slug || 'material'}.pdf`,
+      downloadUrl: product.downloadUrl || '',
+      fileDataUrl: product.fileDataUrl || '',
+      bundleFiles,
+    };
   },
 
   saveProduct(product) {
@@ -762,6 +1170,9 @@ export const serverDb = {
     if (!Array.isArray(db.deletedProductIds)) db.deletedProductIds = [];
 
     const id = product.id || `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const idx = db.products.findIndex((p) => p.id === id);
+    const prev = idx >= 0 ? db.products[idx] : {};
+
     const slug =
       product.slug ||
       String(product.name || '')
@@ -771,27 +1182,49 @@ export const serverDb = {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '');
 
+    const nextFileDataUrl =
+      product.fileDataUrl === ''
+        ? ''
+        : product.fileDataUrl !== undefined
+        ? product.fileDataUrl
+        : prev.fileDataUrl || '';
+
     const clean = {
+      ...prev,
       ...product,
       id,
       slug,
       price: Number(product.price) || 0,
-      originalPrice: product.originalPrice ? Number(product.originalPrice) : undefined,
+      originalPrice:
+        product.originalPrice && Number(product.originalPrice) > 0
+          ? Number(product.originalPrice)
+          : undefined,
       isFree: Boolean(product.isFree) || Number(product.price) === 0,
       available: product.available !== undefined ? Boolean(product.available) : true,
-      contents: Array.isArray(product.contents) ? product.contents : [],
-      createdAt: product.createdAt || new Date().toISOString(),
+      contents: Array.isArray(product.contents) ? product.contents : prev.contents || [],
+      bundleProductIds:
+        product.bundleProductIds !== undefined
+          ? Array.isArray(product.bundleProductIds)
+            ? product.bundleProductIds.filter((cid) => cid && cid !== id)
+            : []
+          : prev.bundleProductIds || [],
+      downloadUrl:
+        product.downloadUrl !== undefined
+          ? String(product.downloadUrl || '').trim()
+          : prev.downloadUrl || '',
+      fileDataUrl: nextFileDataUrl,
+      createdAt: product.createdAt || prev.createdAt || new Date().toISOString(),
     };
+    delete clean.hasCustomFile;
 
     db.deletedProductIds = db.deletedProductIds.filter((d) => d !== id);
-    const idx = db.products.findIndex((p) => p.id === id);
     if (idx >= 0) {
-      db.products[idx] = { ...db.products[idx], ...clean };
+      db.products[idx] = clean;
     } else {
       db.products.unshift(clean);
     }
     writeDb(db);
-    return clean;
+    return toPublicProduct(clean, true);
   },
 
   deleteProduct(id) {
@@ -851,82 +1284,320 @@ export const serverDb = {
   },
 
   getOrders() {
-    return readDb().orders || [];
+    return (readDb().orders || []).map(({ paymentCheckToken: _t, ...o }) => o);
   },
 
-  createOrder(order) {
+  getOrderById(id) {
+    return (readDb().orders || []).find((o) => o.id === id) || null;
+  },
+
+  getOrderByMpPaymentId(mpPaymentId) {
+    const target = String(mpPaymentId || '').trim();
+    if (!target) return null;
+    return (readDb().orders || []).find((o) => String(o.mpPaymentId || '') === target) || null;
+  },
+
+  createOrder(order, authUser = null) {
     const db = readDb();
     if (!Array.isArray(db.orders)) db.orders = [];
-    const orderNumber =
-      order.orderNumber || (db.orders.length > 0 ? Math.max(...db.orders.map((o) => Number(o.orderNumber) || 1000)) + 1 : 1001);
+    const settings = db.settings || DEFAULT_SETTINGS;
+    const allProducts = db.products || [];
 
+    const emailLower = String(order.customerEmail || '').trim().toLowerCase();
+    if (!emailLower) {
+      return { error: 'E-mail é obrigatório.' };
+    }
+
+    // Recalculate prices 100% server-side from catalog / settings
+    let verifiedItems = [];
+    let isSubscriptionOrder = Boolean(order.isSubscriptionOrder);
+    let subscriptionPlan = isSubscriptionOrder
+      ? order.subscriptionPlan === 'anual'
+        ? 'anual'
+        : 'mensal'
+      : null;
+
+    if (isSubscriptionOrder) {
+      const subPrice =
+        subscriptionPlan === 'anual'
+          ? Number(settings.clubAnnualPrice || 199)
+          : Number(settings.clubMonthlyPrice || 24.9);
+      verifiedItems = [
+        {
+          id: `sub-${subscriptionPlan}`,
+          productId: `clube-${subscriptionPlan}`,
+          name: `Clube Um Minuto — Plano ${subscriptionPlan === 'anual' ? 'Anual' : 'Mensal'}`,
+          price: Number(subPrice.toFixed(2)),
+          quantity: 1,
+          totalPrice: Number(subPrice.toFixed(2)),
+          fileName: 'Clube-Um-Minuto.pdf',
+        },
+      ];
+    } else {
+      const rawItems = Array.isArray(order.items) ? order.items : [];
+      const bumpDiscountPct = Number(settings.orderBumpDiscountPercent || 20);
+      for (const rawItem of rawItems) {
+        const prod = allProducts.find((p) => p.id === rawItem.productId);
+        if (!prod || prod.available === false) continue;
+        const qty = Math.min(20, Math.max(1, Math.floor(Number(rawItem.quantity) || 1)));
+        const isEligibleBump =
+          Boolean(rawItem.isBump) &&
+          (prod.id === settings.orderBumpProductId || Boolean(prod.isOrderBump));
+        const unitPrice = prod.isFree
+          ? 0
+          : isEligibleBump
+          ? Number((Number(prod.price || 0) * (1 - bumpDiscountPct / 100)).toFixed(2))
+          : Number(Number(prod.price || 0).toFixed(2));
+        verifiedItems.push({
+          id: String(rawItem.id || `ci-${prod.id}`),
+          productId: prod.id,
+          name: isEligibleBump ? `${prod.name} (Oferta Especial -${bumpDiscountPct}%)` : prod.name,
+          price: unitPrice,
+          quantity: qty,
+          totalPrice: Number((unitPrice * qty).toFixed(2)),
+          fileName: prod.fileName || `${prod.slug || 'material'}.pdf`,
+        });
+      }
+      if (verifiedItems.length === 0) {
+        return { error: 'Nenhum produto válido encontrado no pedido.' };
+      }
+    }
+
+    const subtotal = Number(
+      verifiedItems.reduce((sum, i) => sum + Number(i.totalPrice || 0), 0).toFixed(2)
+    );
+
+    let appliedCouponCode = null;
+    let discount = 0;
+    if (!isSubscriptionOrder && order.couponCode) {
+      const check = this.validateCoupon(order.couponCode, subtotal);
+      if (check.valid && check.coupon) {
+        appliedCouponCode = check.coupon.code;
+        discount = Number(((subtotal * Number(check.coupon.discountPercent || 0)) / 100).toFixed(2));
+      }
+    }
+
+    const finalTotal = Math.max(0, Number((subtotal - discount).toFixed(2)));
+    const isFreeOrder = finalTotal <= 0;
+
+    const orderNumber =
+      db.orders.length > 0
+        ? Math.max(...db.orders.map((o) => Number(o.orderNumber) || 1000)) + 1
+        : 1001;
+
+    const paymentCheckToken = crypto.randomBytes(24).toString('hex');
     const saved = {
-      ...order,
-      id: order.id || `ord-${Date.now()}`,
+      id: `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       orderNumber,
-      status: order.status || 'pago',
-      downloadUnlocked: order.status !== 'cancelado',
-      createdAt: order.createdAt || new Date().toISOString(),
+      customerFirstName: String(order.customerFirstName || '').trim().slice(0, 80),
+      customerLastName: String(order.customerLastName || '').trim().slice(0, 80),
+      customerEmail: emailLower,
+      customerWhatsapp: String(order.customerWhatsapp || '').trim().slice(0, 40),
+      items: verifiedItems,
+      subtotal,
+      discount,
+      couponCode: appliedCouponCode,
+      total: finalTotal,
+      paymentMethod: 'pix',
+      paymentProvider: isFreeOrder ? 'free' : 'pix_manual',
+      status: isFreeOrder ? 'pago' : 'pendente',
+      downloadUnlocked: isFreeOrder,
+      isSubscriptionOrder,
+      subscriptionPlan,
+      paymentCheckToken,
+      createdAt: new Date().toISOString(),
+      ...(isFreeOrder ? { paidAt: new Date().toISOString() } : {}),
     };
     db.orders.unshift(saved);
 
-    // If customer provided email + password during checkout, auto-create or update customer account
+    // Create customer account if new; never grant paid products until payment is approved!
+    if (!Array.isArray(db.customers)) db.customers = [];
+    let existing = db.customers.find((c) => c.email.toLowerCase() === emailLower);
     let customerAccount = null;
-    if (order.customerEmail) {
-      const emailLower = String(order.customerEmail).trim().toLowerCase();
-      if (!Array.isArray(db.customers)) db.customers = [];
-      let existing = db.customers.find((c) => c.email.toLowerCase() === emailLower);
-      const purchasedIds = (order.items || []).map((i) => i.productId);
+    let canIssueSessionToken = false;
 
-      if (existing) {
+    const unlockedOnCreate = isFreeOrder
+      ? expandProductIdsWithBundles(
+          verifiedItems.map((i) => i.productId),
+          allProducts
+        )
+      : [];
+
+    if (existing) {
+      if (isFreeOrder && unlockedOnCreate.length > 0) {
         existing.purchasedProductIds = Array.from(
-          new Set([...(existing.purchasedProductIds || []), ...purchasedIds])
+          new Set([...(existing.purchasedProductIds || []), ...unlockedOnCreate])
         );
-        if (order.isSubscriptionOrder) {
-          existing.isSubscriber = true;
-          existing.subscriptionPlan = order.subscriptionPlan || 'mensal';
+      }
+      customerAccount = existing;
+      if (
+        (authUser && String(authUser.email || '').toLowerCase() === emailLower) ||
+        (order.customerPassword && verifyPassword(order.customerPassword, existing.password))
+      ) {
+        canIssueSessionToken = true;
+      }
+    } else {
+      customerAccount = {
+        id: `cust-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name:
+          `${saved.customerFirstName} ${saved.customerLastName}`.trim() ||
+          emailLower.split('@')[0],
+        firstName: saved.customerFirstName,
+        lastName: saved.customerLastName,
+        email: emailLower,
+        whatsapp: saved.customerWhatsapp,
+        password: order.customerPassword
+          ? hashPassword(order.customerPassword)
+          : hashPassword(crypto.randomBytes(12).toString('hex')),
+        isSubscriber: false,
+        subscriptionPlan: null,
+        purchasedProductIds: unlockedOnCreate,
+        createdAt: new Date().toISOString(),
+      };
+      db.customers.push(customerAccount);
+      canIssueSessionToken = true;
+    }
+
+    writeDb(db);
+
+    const token =
+      customerAccount && canIssueSessionToken
+        ? createAuthToken({ ...customerAccount, username: customerAccount.email, role: 'CUSTOMER' })
+        : null;
+    const safeCustomer =
+      customerAccount && canIssueSessionToken
+        ? (() => {
+            const { password: _, ...s } = customerAccount;
+            return { ...s, username: s.email, role: 'CUSTOMER' };
+          })()
+        : null;
+    const { paymentCheckToken: _hidden, ...publicOrder } = saved;
+
+    return {
+      order: publicOrder,
+      orderCheckToken: paymentCheckToken,
+      customer: safeCustomer,
+      token,
+    };
+  },
+
+  attachPaymentToOrder(orderId, paymentData) {
+    const db = readDb();
+    const ord = (db.orders || []).find((o) => o.id === orderId);
+    if (!ord) return null;
+    ord.paymentProvider = paymentData.paymentProvider || ord.paymentProvider;
+    if (paymentData.mpPaymentId) ord.mpPaymentId = String(paymentData.mpPaymentId);
+    if (paymentData.mpStatus) ord.mpStatus = String(paymentData.mpStatus);
+    if (paymentData.pixQrCode) ord.pixQrCode = String(paymentData.pixQrCode);
+    if (paymentData.pixQrCodeBase64) ord.pixQrCodeBase64 = String(paymentData.pixQrCodeBase64);
+    if (paymentData.pixTicketUrl) ord.pixTicketUrl = String(paymentData.pixTicketUrl);
+    if (paymentData.pixExpiresAt !== undefined) ord.pixExpiresAt = paymentData.pixExpiresAt;
+    writeDb(db);
+    const { paymentCheckToken: _t, ...safeOrder } = ord;
+    return safeOrder;
+  },
+
+  confirmOrderPayment(orderId, mpMeta = {}) {
+    const db = readDb();
+    const ord = (db.orders || []).find((o) => o.id === orderId);
+    if (!ord) return null;
+
+    ord.status = 'pago';
+    ord.downloadUnlocked = true;
+    ord.paidAt = ord.paidAt || new Date().toISOString();
+    if (mpMeta.mpStatus) ord.mpStatus = String(mpMeta.mpStatus);
+    if (mpMeta.mpPaymentId) ord.mpPaymentId = String(mpMeta.mpPaymentId);
+
+    const emailLower = String(ord.customerEmail || '').trim().toLowerCase();
+    let updatedCustomer = null;
+    if (emailLower) {
+      if (!Array.isArray(db.customers)) db.customers = [];
+      let cust = db.customers.find((c) => c.email.toLowerCase() === emailLower);
+      const unlockedIds = ord.isSubscriptionOrder
+        ? []
+        : expandProductIdsWithBundles(
+            (ord.items || []).map((i) => i.productId),
+            db.products || []
+          );
+
+      if (cust) {
+        if (unlockedIds.length > 0) {
+          cust.purchasedProductIds = Array.from(
+            new Set([...(cust.purchasedProductIds || []), ...unlockedIds])
+          );
         }
-        customerAccount = existing;
+        if (ord.isSubscriptionOrder) {
+          cust.isSubscriber = true;
+          cust.subscriptionPlan = ord.subscriptionPlan || 'mensal';
+        }
+        updatedCustomer = cust;
       } else {
-        customerAccount = {
+        cust = {
           id: `cust-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          name: `${order.customerFirstName || ''} ${order.customerLastName || ''}`.trim() || emailLower,
-          firstName: order.customerFirstName || '',
-          lastName: order.customerLastName || '',
+          name: `${ord.customerFirstName || ''} ${ord.customerLastName || ''}`.trim() || emailLower,
+          firstName: ord.customerFirstName || '',
+          lastName: ord.customerLastName || '',
           email: emailLower,
-          whatsapp: order.customerWhatsapp || '',
-          password: order.customerPassword ? hashPassword(order.customerPassword) : hashPassword(crypto.randomBytes(8).toString('hex')),
-          isSubscriber: Boolean(order.isSubscriptionOrder),
-          subscriptionPlan: order.subscriptionPlan || null,
-          purchasedProductIds: purchasedIds,
+          whatsapp: ord.customerWhatsapp || '',
+          password: hashPassword(crypto.randomBytes(12).toString('hex')),
+          isSubscriber: Boolean(ord.isSubscriptionOrder),
+          subscriptionPlan: ord.isSubscriptionOrder ? ord.subscriptionPlan || 'mensal' : null,
+          purchasedProductIds: unlockedIds,
           createdAt: new Date().toISOString(),
         };
-        db.customers.push(customerAccount);
+        db.customers.push(cust);
+        updatedCustomer = cust;
       }
     }
 
     writeDb(db);
-    const token = customerAccount
-      ? createAuthToken({ ...customerAccount, username: customerAccount.email, role: 'CUSTOMER' })
-      : null;
-    const safeCustomer = customerAccount
+    const { paymentCheckToken: _t, ...safeOrder } = ord;
+    const safeCustomer = updatedCustomer
       ? (() => {
-          const { password: _, ...s } = customerAccount;
+          const { password: _, ...s } = updatedCustomer;
           return { ...s, username: s.email, role: 'CUSTOMER' };
         })()
       : null;
 
-    return { order: saved, customer: safeCustomer, token };
+    return { order: safeOrder, customer: safeCustomer };
+  },
+
+  canCheckOrder(order, authUser = null, checkToken = '') {
+    if (!order) return false;
+    if (authUser) {
+      if (authUser.role === 'ADMIN' || authUser.role === 'GERENTE') return true;
+      if (
+        String(authUser.email || '').trim().toLowerCase() ===
+        String(order.customerEmail || '').trim().toLowerCase()
+      ) {
+        return true;
+      }
+    }
+    const candidate = String(checkToken || '').trim();
+    const expected = String(order.paymentCheckToken || '').trim();
+    if (candidate && expected) {
+      const a = Buffer.from(candidate, 'utf8');
+      const b = Buffer.from(expected, 'utf8');
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+        return true;
+      }
+    }
+    return false;
   },
 
   updateOrderStatus(id, status) {
+    if (status === 'pago') {
+      const confirmed = this.confirmOrderPayment(id);
+      return confirmed ? confirmed.order : null;
+    }
     const db = readDb();
     const ord = (db.orders || []).find((o) => o.id === id);
     if (!ord) return null;
     ord.status = status;
-    ord.downloadUnlocked = status === 'pago';
+    ord.downloadUnlocked = false;
     writeDb(db);
-    return ord;
+    const { paymentCheckToken: _t, ...safeOrder } = ord;
+    return safeOrder;
   },
 
   registerCustomer({ name, email, whatsapp, password }) {
@@ -971,9 +1642,9 @@ export const serverDb = {
   getCustomerOrders(email) {
     const target = String(email || '').trim().toLowerCase();
     if (!target) return [];
-    return (readDb().orders || []).filter(
-      (o) => String(o.customerEmail || '').trim().toLowerCase() === target
-    );
+    return (readDb().orders || [])
+      .filter((o) => String(o.customerEmail || '').trim().toLowerCase() === target)
+      .map(({ paymentCheckToken: _t, ...safe }) => safe);
   },
 
   getCustomers() {
@@ -1063,11 +1734,13 @@ export const serverDb = {
     const idx = db.users.findIndex(
       (u) => u.id === user.id || normalizeText(u.username) === cleanUsername
     );
+    const cleanEmail = user.email ? String(user.email).trim().toLowerCase() : '';
     if (idx >= 0) {
       db.users[idx] = {
         ...db.users[idx],
         name: user.name ? String(user.name).trim() : db.users[idx].name,
         username: cleanUsername || db.users[idx].username,
+        email: cleanEmail || db.users[idx].email,
         role: user.role || db.users[idx].role,
         password: user.password ? hashPassword(user.password) : db.users[idx].password,
       };
@@ -1079,9 +1752,9 @@ export const serverDb = {
       id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: String(user.name || cleanUsername).trim(),
       username: cleanUsername,
-      email: user.email || `${cleanUsername}@umminuto.com`,
+      email: cleanEmail || `${cleanUsername}@umminuto.com`,
       password: hashPassword(user.password || '1234'),
-      role: user.role || 'GERENTE',
+      role: user.role || 'ADMIN',
       createdAt: new Date().toISOString(),
     };
     db.users.push(created);
@@ -1107,7 +1780,9 @@ export const serverDb = {
     const db = readDb();
     const deleted = new Set(db.deletedProductIds || []);
     return {
-      products: (db.products || []).filter((p) => !deleted.has(p.id)),
+      products: (db.products || [])
+        .filter((p) => !deleted.has(p.id))
+        .map((p) => toPublicProduct(p, false)),
       coupons: (db.coupons || []).filter((c) => c.active),
       testimonials: db.testimonials || DEFAULT_TESTIMONIALS,
       settings: db.settings || DEFAULT_SETTINGS,

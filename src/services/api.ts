@@ -35,8 +35,24 @@ export const apiService = {
   },
 
   async getProducts(): Promise<Product[]> {
-    const res = await fetch('/api/products');
+    const res = await fetch('/api/products', { headers: authHeaders() });
     return handleJson<Product[]>(res);
+  },
+
+  async getProductFile(id: string): Promise<{
+    fileName: string;
+    downloadUrl?: string;
+    fileDataUrl?: string;
+    bundleFiles?: Array<{
+      productId: string;
+      name: string;
+      fileName: string;
+      downloadUrl?: string;
+      fileDataUrl?: string;
+    }>;
+  }> {
+    const res = await fetch(`/api/products/${id}/file`, { headers: authHeaders() });
+    return handleJson(res);
   },
 
   async saveProduct(product: Partial<Product>): Promise<Product> {
@@ -92,12 +108,51 @@ export const apiService = {
     await handleJson(res);
   },
 
+  async getPaymentConfig(): Promise<{
+    mercadopagoConfigured: boolean;
+    webhookPath: string;
+    webhookUrl: string | null;
+  }> {
+    const res = await fetch('/api/payments/config');
+    return handleJson(res);
+  },
+
+  async createPixPayment(payload: Record<string, unknown>): Promise<{
+    order: DigitalOrder;
+    orderCheckToken: string;
+    customer?: AuthUser | null;
+    token?: string | null;
+    mercadopagoConfigured: boolean;
+  }> {
+    const res = await fetch('/api/payments/pix', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(payload),
+    });
+    return handleJson(res);
+  },
+
+  async getOrderPaymentStatus(
+    orderId: string,
+    orderCheckToken?: string
+  ): Promise<{
+    order: DigitalOrder;
+    paid: boolean;
+    customer?: AuthUser | null;
+    token?: string | null;
+  }> {
+    const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/payment-status`, {
+      headers: authHeaders(orderCheckToken ? { 'X-Order-Token': orderCheckToken } : {}),
+    });
+    return handleJson(res);
+  },
+
   async createOrder(
     payload: Record<string, unknown>
   ): Promise<{ order: DigitalOrder; customer?: AuthUser | null; token?: string | null }> {
     const res = await fetch('/api/orders', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify(payload),
     });
     return handleJson(res);
@@ -123,12 +178,13 @@ export const apiService = {
   },
 
   async activateSubscription(
+    customerId: string,
     plan: 'mensal' | 'anual'
-  ): Promise<{ success: boolean; user: AuthUser; token: string }> {
+  ): Promise<{ success: boolean; user: AuthUser }> {
     const res = await fetch('/api/subscriptions/activate', {
       method: 'POST',
       headers: authHeaders(),
-      body: JSON.stringify({ plan }),
+      body: JSON.stringify({ customerId, plan }),
     });
     return handleJson(res);
   },

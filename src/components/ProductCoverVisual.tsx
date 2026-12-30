@@ -45,11 +45,11 @@ export const ProductCoverVisual: React.FC<ProductCoverVisualProps> = ({
 
   if (finalImage) {
     return (
-      <div className={`relative w-full h-full overflow-hidden rounded-xl bg-white ${className}`}>
+      <div className={`relative w-full h-full overflow-hidden rounded-xl border border-purple-100 bg-[#faf7f2] ${className}`}>
         <img
           src={finalImage}
           alt={finalTitle}
-          className="w-full h-full object-cover"
+          className="w-full h-full object-contain p-1"
           loading="lazy"
         />
         {product?.isFree && !compact && (
@@ -57,6 +57,12 @@ export const ProductCoverVisual: React.FC<ProductCoverVisualProps> = ({
             Grátis
           </span>
         )}
+        {!compact && product?.pagesCount ? (
+          <span className="absolute bottom-2 right-2 bg-white/95 text-purple-900 text-[10px] font-bold px-1.5 py-0.5 rounded-md shadow-sm flex items-center gap-0.5 border border-purple-100">
+            <FileText className="w-2.5 h-2.5 text-purple-600" />
+            {product.pagesCount}p
+          </span>
+        ) : null}
       </div>
     );
   }

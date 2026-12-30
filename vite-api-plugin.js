@@ -1,4 +1,11 @@
 import { serverDb, createAuthToken, verifyAuthToken } from './server-db.js';
+import {
+  createMercadoPagoPixPayment,
+  fetchMercadoPagoPayment,
+  getPublicPaymentConfig,
+  isMercadoPagoConfigured,
+  verifyMercadoPagoWebhookSignature,
+} from './server-mercadopago.js';
 
 export function viteApiPlugin() {
   return {
@@ -29,13 +36,11 @@ export function viteApiPlugin() {
         };
 
         res.setHeader('Content-Type', 'application/json');
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
 
         if (req.method === 'OPTIONS') return send(200, {});
 
-        const [pathOnly] = url.split('?');
+        const [pathOnly, queryString = ''] = url.split('?');
+        const queryParams = new URLSearchParams(queryString);
         const parts = pathOnly.split('/');
         const authUser = verifyAuthToken(req.headers['authorization'] || '');
         const isStaff = authUser && (authUser.role === 'ADMIN' || authUser.role === 'GERENTE');
@@ -50,13 +55,20 @@ export function viteApiPlugin() {
           }
 
           if (pathOnly === '/api/products') {
-            if (req.method === 'GET') return send(200, serverDb.getProducts());
+            if (req.method === 'GET') return send(200, serverDb.getProducts(Boolean(isStaff)));
             if (req.method === 'POST') {
               if (!isStaff) return send(403, { error: 'Acesso restrito.' });
               const body = await readBody();
               if (!body?.name) return send(400, { error: 'Nome obrigatório.' });
               return send(201, serverDb.saveProduct(body));
             }
+          }
+
+          if (pathOnly.startsWith('/api/products/') && parts[4] === 'file' && req.method === 'GET') {
+            const id = decodeURIComponent(parts[3] || '');
+            const result = serverDb.getProductFile(id, authUser);
+            if (result.error) return send(result.status || 403, { error: result.error });
+            return send(200, result);
           }
 
           if (pathOnly.startsWith('/api/products/')) {
@@ -89,6 +101,144 @@ export function viteApiPlugin() {
             return send(200, { success: true });
           }
 
+          if (pathOnly === '/api/payments/config' && req.method === 'GET') {
+            return send(200, getPublicPaymentConfig());
+          }
+
+          if (pathOnly === '/api/payments/pix' && req.method === 'POST') {
+            const body = await readBody();
+            if (
+              !body?.customerEmail ||
+              (!body?.isSubscriptionOrder && (!Array.isArray(body?.items) || body.items.length === 0))
+            ) {
+              return send(400, { error: 'E-mail e itens são obrigatórios.' });
+            }
+            const created = serverDb.createOrder(body, authUser);
+            if (created.error) return send(400, { error: created.error });
+
+            let { order } = created;
+            if (order.total > 0 && isMercadoPagoConfigured()) {
+              try {
+                const desc =
+                  order.items.length === 1
+                    ? `Um Minuto — ${order.items[0].name}`
+                    : `Um Minuto — Pedido #${order.orderNumber} (${order.items.length} itens)`;
+                const mp = await createMercadoPagoPixPayment({ order, description: desc });
+                if (mp.configured) {
+                  order = serverDb.attachPaymentToOrder(order.id, {
+                    paymentProvider: 'mercadopago',
+                    mpPaymentId: mp.mpPaymentId,
+                    mpStatus: mp.mpStatus,
+                    pixQrCode: mp.pixQrCode,
+                    pixQrCodeBase64: mp.pixQrCodeBase64,
+                    pixTicketUrl: mp.pixTicketUrl,
+                    pixExpiresAt: mp.pixExpiresAt,
+                  });
+                }
+              } catch (err) {
+                console.error('Mercado Pago PIX error:', err);
+                return send(502, {
+                  error: `Não foi possível gerar o PIX no Mercado Pago: ${err.message || 'verifique o token.'}`,
+                });
+              }
+            }
+            return send(201, {
+              ...created,
+              order,
+              mercadopagoConfigured: isMercadoPagoConfigured(),
+            });
+          }
+
+          if (pathOnly.startsWith('/api/orders/') && parts[4] === 'payment-status' && req.method === 'GET') {
+            const orderId = decodeURIComponent(parts[3] || '');
+            const checkToken = String(
+              req.headers['x-order-token'] || queryParams.get('token') || ''
+            );
+            const rawOrder = serverDb.getOrderById(orderId);
+            if (!rawOrder) return send(404, { error: 'Pedido não encontrado.' });
+            if (!serverDb.canCheckOrder(rawOrder, authUser, checkToken)) {
+              return send(403, { error: 'Acesso não autorizado a este pedido.' });
+            }
+
+            let safeOrder = { ...rawOrder };
+            delete safeOrder.paymentCheckToken;
+            let updatedCustomer = null;
+            let newToken = null;
+
+            if (rawOrder.status === 'pendente' && rawOrder.mpPaymentId && isMercadoPagoConfigured()) {
+              try {
+                const mpInfo = await fetchMercadoPagoPayment(rawOrder.mpPaymentId);
+                if (
+                  mpInfo &&
+                  mpInfo.status === 'approved' &&
+                  (!mpInfo.externalReference || mpInfo.externalReference === rawOrder.id) &&
+                  mpInfo.transactionAmount >= Number(rawOrder.total || 0) - 0.01
+                ) {
+                  const confirmed = serverDb.confirmOrderPayment(rawOrder.id, {
+                    mpStatus: mpInfo.status,
+                    mpPaymentId: mpInfo.id,
+                  });
+                  if (confirmed) {
+                    safeOrder = confirmed.order;
+                    if (
+                      authUser &&
+                      String(authUser.email || '').toLowerCase() ===
+                        String(rawOrder.customerEmail || '').toLowerCase() &&
+                      confirmed.customer
+                    ) {
+                      updatedCustomer = confirmed.customer;
+                      newToken = createAuthToken(confirmed.customer);
+                    }
+                  }
+                } else if (mpInfo && (mpInfo.status === 'cancelled' || mpInfo.status === 'rejected')) {
+                  safeOrder = serverDb.updateOrderStatus(rawOrder.id, 'cancelado') || safeOrder;
+                }
+              } catch (err) {
+                console.warn('Mercado Pago poll warning:', err.message);
+              }
+            }
+
+            return send(200, {
+              order: safeOrder,
+              paid: safeOrder.status === 'pago' && Boolean(safeOrder.downloadUnlocked),
+              ...(updatedCustomer ? { customer: updatedCustomer, token: newToken } : {}),
+            });
+          }
+
+          if (pathOnly === '/api/webhooks/mercadopago' && req.method === 'POST') {
+            const body = await readBody();
+            const dataId = String(
+              body?.data?.id || queryParams.get('data.id') || queryParams.get('id') || ''
+            ).trim();
+            const topic = String(
+              body?.type || body?.topic || queryParams.get('type') || queryParams.get('topic') || ''
+            );
+
+            if (dataId) {
+              const sigValid = verifyMercadoPagoWebhookSignature({
+                xSignature: req.headers['x-signature'] || '',
+                xRequestId: req.headers['x-request-id'] || '',
+                dataId,
+              });
+              if (!sigValid) return send(401, { error: 'Assinatura webhook inválida.' });
+              if (!topic || topic === 'payment') {
+                const mpInfo = await fetchMercadoPagoPayment(dataId);
+                if (mpInfo && mpInfo.status === 'approved') {
+                  const targetOrder =
+                    (mpInfo.externalReference && serverDb.getOrderById(mpInfo.externalReference)) ||
+                    serverDb.getOrderByMpPaymentId(mpInfo.id);
+                  if (targetOrder && mpInfo.transactionAmount >= Number(targetOrder.total || 0) - 0.01) {
+                    serverDb.confirmOrderPayment(targetOrder.id, {
+                      mpStatus: mpInfo.status,
+                      mpPaymentId: mpInfo.id,
+                    });
+                  }
+                }
+              }
+            }
+            return send(200, { received: true });
+          }
+
           if (pathOnly === '/api/orders') {
             if (req.method === 'GET') {
               if (!isStaff) return send(403, { error: 'Acesso restrito.' });
@@ -99,7 +249,9 @@ export function viteApiPlugin() {
               if (!body?.customerEmail || !Array.isArray(body?.items) || body.items.length === 0) {
                 return send(400, { error: 'E-mail e itens são obrigatórios.' });
               }
-              return send(201, serverDb.createOrder(body));
+              const result = serverDb.createOrder(body, authUser);
+              if (result.error) return send(400, { error: result.error });
+              return send(201, result);
             }
           }
 
@@ -117,11 +269,12 @@ export function viteApiPlugin() {
           }
 
           if (pathOnly === '/api/subscriptions/activate' && req.method === 'POST') {
-            if (!authUser) return send(401, { error: 'Faça login.' });
+            if (!isStaff) return send(403, { error: 'Acesso restrito à administração.' });
             const body = await readBody();
-            const updated = serverDb.activateSubscription(authUser.id, body?.plan || 'mensal');
+            if (!body?.customerId) return send(400, { error: 'ID do cliente é obrigatório.' });
+            const updated = serverDb.activateSubscription(body.customerId, body?.plan || 'mensal');
             if (!updated) return send(404, { error: 'Cliente não encontrado.' });
-            return send(200, { success: true, user: updated, token: createAuthToken(updated) });
+            return send(200, { success: true, user: updated });
           }
 
           if (pathOnly === '/api/messages') {
