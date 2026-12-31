@@ -1,21 +1,17 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Fredoka", "Nunito", system-ui, sans-serif;
-  --font-sans: "Nunito", system-ui, -apple-system, sans-serif;
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-price: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --color-brand-purple: #6d28d9;
-  --color-brand-purple-dark: #4c1d95;
-  --color-brand-purple-soft: #f3e8ff;
+  --color-brand-purple-dark: #5b21b6;
+  --color-brand-purple-soft: #f5f3ff;
   --color-brand-yellow: #facc15;
-  --color-brand-yellow-soft: #fef9c3;
-  --color-brand-teal: #0d9488;
-  --color-brand-teal-soft: #ccfbf1;
-  --color-brand-pink: #f472b6;
-  --color-brand-pink-soft: #fce7f3;
-  --color-brand-coral: #ef4444;
-  --color-brand-cream: #fffdf9;
-  --color-brand-ink: #3f2e3e;
+  --color-brand-slate-bg: #f8fafc;
+  --color-brand-slate-title: #0f172a;
+  --color-brand-slate-body: #475569;
 }
 
 @layer base {
@@ -25,106 +21,99 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #fffdf9;
-    color: #3f2e3e;
+    background-color: #f8fafc;
+    color: #0f172a;
     overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
 }
 
-/* Subtle pedagogical dot-paper pattern inspired by the brand logo & reference store */
-.bg-pedagogic-pattern {
-  background-color: #fffdf9;
-  background-image:
-    radial-gradient(rgba(109, 40, 217, 0.065) 1.5px, transparent 1.5px),
-    radial-gradient(rgba(250, 204, 21, 0.14) 1.5px, transparent 1.5px);
-  background-size: 32px 32px;
-  background-position: 0 0, 16px 16px;
+.font-price {
+  font-family: var(--font-price);
+  font-variant-numeric: tabular-nums;
 }
 
-.bg-brand-ribbon {
-  background: linear-gradient(90deg, #f3e8ff 0%, #fce7f3 35%, #fef9c3 70%, #ccfbf1 100%);
+.bg-pedagogic-pattern {
+  background-color: #f8fafc;
 }
 
 .bg-whatsapp-doodle {
-  background-color: #e5ddd5;
-  background-image: radial-gradient(rgba(7, 94, 84, 0.08) 1px, transparent 1px);
-  background-size: 18px 18px;
+  background-color: #f1f5f9;
 }
 
-/* Clean soft shadows & tactile buttons (no heavy clutter) */
+/* Modern SaaS / Digital Storefront surface cards */
 .card-soft {
   background: #ffffff;
-  border: 1.5px solid #efe7f5;
-  box-shadow: 0 6px 20px -8px rgba(76, 29, 149, 0.12);
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 0.18s ease;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.16s ease;
 }
 
 .card-soft:hover {
   transform: translateY(-2px);
   border-color: #c4b5fd;
-  box-shadow: 0 12px 26px -10px rgba(109, 40, 217, 0.18);
+  box-shadow: 0 10px 24px -12px rgba(109, 40, 217, 0.16), 0 2px 6px -2px rgba(15, 23, 42, 0.05);
 }
 
-.btn-yellow {
-  background: linear-gradient(180deg, #fde047 0%, #facc15 100%);
-  color: #3b0764;
-  border: 1px solid #eab308;
-  box-shadow: 0 3px 0 0 #ca8a04;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
-}
-
-.btn-yellow:hover:not(:disabled) {
-  filter: brightness(1.03);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 0 0 #ca8a04;
-}
-
-.btn-yellow:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 0 #ca8a04;
-}
-
+/* Primary Brand Purple CTA (#6D28D9) */
 .btn-purple {
-  background: linear-gradient(180deg, #7c3aed 0%, #6d28d9 100%);
+  background-color: #6d28d9;
   color: #ffffff;
-  border: 1px solid #5b21b6;
-  box-shadow: 0 3px 0 0 #4c1d95;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+  border: 1px solid #6d28d9;
+  box-shadow: 0 1px 2px 0 rgba(109, 40, 217, 0.18);
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
 }
 
 .btn-purple:hover:not(:disabled) {
-  filter: brightness(1.05);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 0 0 #4c1d95;
+  background-color: #5b21b6;
+  border-color: #5b21b6;
+  box-shadow: 0 4px 12px -2px rgba(109, 40, 217, 0.28);
 }
 
 .btn-purple:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 0 #4c1d95;
+  transform: translateY(1px);
 }
 
+/* Secondary clean slate outline button */
+.btn-outline {
+  background-color: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-outline:hover:not(:disabled) {
+  background-color: #f8fafc;
+  border-color: #94a3b8;
+}
+
+/* Legacy class aliases mapped cleanly to Brand Purple so no rogue pink/yellow buttons remain */
+.btn-yellow,
 .btn-pink {
-  background: linear-gradient(180deg, #f472b6 0%, #ec4899 100%);
+  background-color: #6d28d9;
   color: #ffffff;
-  border: 1px solid #db2777;
-  box-shadow: 0 3px 0 0 #be185d;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+  border: 1px solid #6d28d9;
+  box-shadow: 0 1px 2px 0 rgba(109, 40, 217, 0.18);
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
 }
 
+.btn-yellow:hover:not(:disabled),
 .btn-pink:hover:not(:disabled) {
-  filter: brightness(1.04);
-  transform: translateY(-1px);
+  background-color: #5b21b6;
+  border-color: #5b21b6;
+  box-shadow: 0 4px 12px -2px rgba(109, 40, 217, 0.28);
 }
 
+.btn-yellow:active:not(:disabled),
 .btn-pink:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 0 #be185d;
+  transform: translateY(1px);
 }
 
 .scrollbar-none::-webkit-scrollbar {

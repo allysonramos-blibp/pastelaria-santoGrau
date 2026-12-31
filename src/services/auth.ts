@@ -43,6 +43,11 @@ export const authService = {
     memorySession = null;
   },
 
+  isAdmin(user: AuthUser | null = null): boolean {
+    const target = user || readSession()?.user;
+    return target?.role === 'ADMIN';
+  },
+
   isStaff(user: AuthUser | null = null): boolean {
     const target = user || readSession()?.user;
     return target?.role === 'ADMIN' || target?.role === 'GERENTE';

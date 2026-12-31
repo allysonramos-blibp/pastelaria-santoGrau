@@ -21,6 +21,11 @@ function authHeaders(extra: Record<string, string> = {}): HeadersInit {
 }
 
 async function handleJson<T>(res: Response): Promise<T> {
+  if (res.status === 413) {
+    throw new Error(
+      'Arquivo muito grande para envio direto (limite 3 MB). Envie o PDF no Google Drive e cole o link no campo de download.'
+    );
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error((data as { error?: string })?.error || `Erro HTTP ${res.status}`);
@@ -112,6 +117,12 @@ export const apiService = {
     mercadopagoConfigured: boolean;
     webhookPath: string;
     webhookUrl: string | null;
+    storage?: {
+      persistent: boolean;
+      mode: string;
+      isServerless: boolean;
+      hasDatabaseUrl: boolean;
+    };
   }> {
     const res = await fetch('/api/payments/config');
     return handleJson(res);

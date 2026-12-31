@@ -77,47 +77,47 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   );
 
   return (
-    <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-8">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-10">
       {/* Breadcrumb */}
-      <nav className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-purple-600">
+      <nav className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-[#475569]">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1 hover:text-purple-900 font-bold"
+          className="inline-flex items-center gap-1 hover:text-[#6D28D9] font-semibold text-[#0F172A] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           Início
         </button>
-        <span>/</span>
+        <span className="text-slate-300">/</span>
         <button
           type="button"
           onClick={() => onSelectCategory(product.category)}
-          className="hover:text-purple-900"
+          className="hover:text-[#6D28D9] transition-colors"
         >
           {CATEGORY_LABELS[product.category] || 'Materiais'}
         </button>
-        <span>/</span>
-        <span className="text-purple-950 font-bold truncate max-w-[220px] sm:max-w-md">
+        <span className="text-slate-300">/</span>
+        <span className="text-[#0F172A] font-semibold truncate max-w-[220px] sm:max-w-md">
           {product.name}
         </span>
       </nav>
 
       {/* Main Product Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
         {/* Left: Preview */}
         <div className="md:col-span-5 space-y-3">
           <button
             type="button"
             onClick={() => setZoomOpen(true)}
-            className="relative block w-full aspect-square rounded-3xl overflow-hidden card-soft p-3 group"
+            className="relative block w-full aspect-square rounded-xl overflow-hidden bg-white border border-slate-200 p-3 group"
           >
             <ProductCoverVisual product={product} imageUrl={activeImageUrl} />
-            <span className="absolute bottom-5 right-5 bg-white/90 text-purple-800 p-2 rounded-xl shadow group-hover:scale-110 transition-transform">
+            <span className="absolute bottom-4 right-4 bg-white/95 border border-slate-200 text-[#0F172A] p-2 rounded-lg shadow-xs group-hover:text-[#6D28D9] transition-colors">
               <ZoomIn className="w-4 h-4" />
             </span>
           </button>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2.5">
             {(galleryImages.length > 0 ? galleryImages : [undefined, undefined, undefined]).map(
               (img, idx) => (
                 <button
@@ -126,8 +126,8 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                   onClick={() => setActiveImageIdx(idx)}
                   className={`aspect-square rounded-xl overflow-hidden border-2 bg-white p-1 transition-all ${
                     activeImageIdx === idx
-                      ? 'border-purple-600 shadow-sm'
-                      : 'border-purple-200 opacity-80 hover:opacity-100'
+                      ? 'border-[#6D28D9]'
+                      : 'border-slate-200 opacity-75 hover:opacity-100'
                   }`}
                 >
                   <ProductCoverVisual product={product} imageUrl={img} compact />
@@ -138,71 +138,78 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
         </div>
 
         {/* Right: Info + Checklist + CTA */}
-        <div className="md:col-span-7 space-y-4">
-          <div className="inline-flex items-center gap-2 bg-purple-100 text-purple-800 text-xs font-bold px-3 py-1 rounded-full">
-            {CATEGORY_LABELS[product.category] || 'Recurso Pedagógico'}
+        <div className="md:col-span-7 space-y-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center bg-[#F5F3FF] text-[#6D28D9] border border-purple-200 text-xs font-semibold px-2.5 py-1 rounded-lg">
+              {CATEGORY_LABELS[product.category] || 'Recurso Pedagógico'}
+            </span>
+            {product.isFree && (
+              <span className="inline-flex items-center bg-[#FACC15] text-[#0F172A] text-xs font-bold px-2.5 py-1 rounded-lg">
+                Arquivos Grátis
+              </span>
+            )}
           </div>
 
-          <h1 className="font-display font-bold text-2xl sm:text-3xl text-purple-950 leading-tight">
+          <h1 className="font-display font-bold text-2xl sm:text-3xl text-[#0F172A] leading-tight">
             {product.name}
           </h1>
 
           <div className="flex flex-wrap items-baseline gap-2.5">
             {product.isFree ? (
-              <span className="font-display font-bold text-3xl text-emerald-600">
-                Gratuito!
+              <span className="font-price font-bold text-3xl text-emerald-700">
+                Gratuito
               </span>
             ) : (
               <>
                 {product.originalPrice && product.originalPrice > product.price && (
-                  <span className="font-mono text-base text-purple-400 line-through">
+                  <span className="font-price text-base text-slate-400 line-through">
                     {formatBRL(product.originalPrice)}
                   </span>
                 )}
-                <span className="font-mono font-bold text-3xl text-pink-600">
+                <span className="font-price font-bold text-3xl text-[#6D28D9]">
                   {formatBRL(product.price)}
                 </span>
               </>
             )}
           </div>
 
-          <div className="flex flex-wrap gap-2 text-xs font-bold text-purple-800">
-            <span className="inline-flex items-center gap-1 bg-white border border-purple-200 px-3 py-1.5 rounded-xl">
-              <FileText className="w-3.5 h-3.5 text-purple-600" />
+          <div className="flex flex-wrap gap-2 text-xs font-medium text-[#475569]">
+            <span className="inline-flex items-center gap-1.5 bg-white border border-slate-200 px-3 py-1.5 rounded-lg">
+              <FileText className="w-3.5 h-3.5 text-slate-400" />
               {product.pagesCount} páginas · {product.format}
             </span>
-            <span className="inline-flex items-center gap-1 bg-white border border-purple-200 px-3 py-1.5 rounded-xl">
-              <Users className="w-3.5 h-3.5 text-teal-600" />
+            <span className="inline-flex items-center gap-1.5 bg-white border border-slate-200 px-3 py-1.5 rounded-lg">
+              <Users className="w-3.5 h-3.5 text-slate-400" />
               {product.ageRange}
             </span>
           </div>
 
-          {/* Cyan Checklist Box (mirrors screenshot "O material possui: ✓ ...") */}
-          <div className="rounded-2xl bg-cyan-50 border-2 border-cyan-200 p-4 sm:p-5 space-y-2.5 shadow-xs">
-            <div className="font-display font-bold text-cyan-950 text-base">
-              O material possui:
+          {/* Clean SaaS Material Details Card */}
+          <div className="rounded-xl bg-white border border-slate-200 p-5 space-y-3">
+            <div className="font-display font-bold text-[#0F172A] text-sm">
+              O que você recebe neste material:
             </div>
-            <ul className="space-y-1.5">
+            <ul className="space-y-2">
               {(product.contents || []).map((item, idx) => (
                 <li
                   key={idx}
-                  className="flex items-start gap-2 text-xs sm:text-sm font-bold text-cyan-950"
+                  className="flex items-start gap-2.5 text-xs sm:text-sm font-medium text-[#0F172A]"
                 >
-                  <Check className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
+                  <Check className="w-4 h-4 text-[#6D28D9] shrink-0 mt-0.5" />
                   <span>{item}</span>
                 </li>
               ))}
             </ul>
-            <p className="text-xs sm:text-sm text-cyan-900 pt-2 border-t border-cyan-200/80 leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#475569] pt-3 border-t border-slate-100 leading-relaxed">
               {product.fullDescription}
             </p>
             {product.bnccCodes && product.bnccCodes.length > 0 && (
               <div className="pt-1 flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-bold text-cyan-800">BNCC:</span>
+                <span className="text-[11px] font-semibold text-[#475569]">BNCC:</span>
                 {product.bnccCodes.map((code) => (
                   <span
                     key={code}
-                    className="bg-white border border-cyan-300 text-cyan-900 font-mono text-[11px] font-bold px-2 py-0.5 rounded-md"
+                    className="bg-[#F8FAFC] border border-slate-200 text-[#0F172A] font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md"
                   >
                     {code}
                   </span>
@@ -216,38 +223,40 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
             <button
               type="button"
               onClick={() => onDownloadFree(product)}
-              className="w-full sm:w-auto min-w-[260px] bg-teal-600 hover:bg-teal-700 text-white font-bold text-base px-8 py-4 rounded-2xl shadow-md flex items-center justify-center gap-2 transition-colors"
+              className="w-full sm:w-auto min-w-[260px] bg-[#0F172A] hover:bg-[#6D28D9] text-white font-semibold text-sm px-8 py-3.5 rounded-xl flex items-center justify-center gap-2 transition-colors"
             >
-              <Gift className="w-5 h-5" />
+              <Gift className="w-4 h-4" />
               Baixar Arquivo Grátis
             </button>
           ) : (
             <button
               type="button"
               onClick={() => onAddToCart(product)}
-              className="w-full sm:w-auto min-w-[260px] btn-yellow font-bold text-base px-8 py-4 rounded-2xl flex items-center justify-center gap-2"
+              className="w-full sm:w-auto min-w-[260px] btn-purple font-semibold text-sm px-8 py-3.5 rounded-xl flex items-center justify-center gap-2"
             >
-              <ShoppingBag className="w-5 h-5" />
+              <ShoppingBag className="w-4 h-4" />
               Adicionar à Sacola
             </button>
           )}
 
           {/* Upsell banner when viewing an individual PDF that is part of a full folder bundle */}
           {parentBundle && (
-            <div className="rounded-2xl bg-purple-50 border-2 border-purple-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="rounded-xl bg-[#F5F3FF] border border-purple-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <div className="text-[11px] font-extrabold uppercase text-purple-700">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[#6D28D9]">
                   Economize levando a pasta completa
                 </div>
-                <div className="font-display font-bold text-sm text-purple-950">
+                <div className="font-display font-bold text-sm text-[#0F172A]">
                   {parentBundle.name} — por apenas{' '}
-                  <span className="font-mono text-pink-600">{formatBRL(parentBundle.price)}</span>
+                  <span className="text-[#6D28D9] tabular-nums">
+                    {formatBRL(parentBundle.price)}
+                  </span>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => onOpenProduct(parentBundle)}
-                className="btn-purple text-xs font-bold px-4 py-2.5 rounded-xl shrink-0"
+                className="btn-purple text-xs font-semibold px-4 py-2.5 rounded-xl shrink-0"
               >
                 Ver Pasta Completa
               </button>
@@ -256,26 +265,26 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
 
           {/* Included PDFs list when viewing a bundle product */}
           {bundleChildren.length > 0 && (
-            <div className="rounded-2xl bg-white border border-purple-200 p-4 space-y-2.5">
-              <div className="font-display font-bold text-sm text-purple-950">
+            <div className="rounded-xl bg-white border border-slate-200 p-4 space-y-3">
+              <div className="font-display font-bold text-sm text-[#0F172A]">
                 Arquivos inclusos nesta pasta ({bundleChildren.length} PDFs — também vendidos avulsos):
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {bundleChildren.map((child) => (
                   <button
                     key={child.id}
                     type="button"
                     onClick={() => onOpenProduct(child)}
-                    className="flex items-center gap-2.5 p-2 rounded-xl border border-purple-100 hover:border-purple-300 hover:bg-purple-50/60 text-left transition-colors"
+                    className="flex items-center gap-2.5 p-2 rounded-xl border border-slate-200 hover:border-[#6D28D9] hover:bg-slate-50 text-left transition-colors"
                   >
-                    <div className="w-12 h-12 shrink-0">
+                    <div className="w-12 h-12 shrink-0 rounded-lg overflow-hidden">
                       <ProductCoverVisual product={child} compact />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="font-bold text-xs text-purple-950 line-clamp-1">
+                      <div className="font-semibold text-xs text-[#0F172A] line-clamp-1">
                         {child.name}
                       </div>
-                      <div className="text-[11px] text-purple-600">
+                      <div className="text-[11px] text-[#475569] tabular-nums">
                         {child.pagesCount} págs · avulso {formatBRL(child.price)}
                       </div>
                     </div>
@@ -289,26 +298,31 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
 
       {/* VOCÊ VAI GOSTAR */}
       {related.length > 0 && (
-        <section className="pt-4 border-t border-purple-200">
-          <h2 className="font-display font-bold text-xl sm:text-2xl text-purple-900 text-center mb-5">
-            VOCÊ VAI GOSTAR
+        <section className="pt-8 border-t border-slate-200">
+          <h2 className="font-display font-bold text-xl sm:text-2xl text-[#0F172A] mb-5">
+            Você também pode gostar
           </h2>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {related.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onOpenProduct(item)}
-                className="card-soft rounded-2xl p-2.5 text-left"
+                className="card-soft rounded-xl p-3 text-left"
               >
-                <div className="aspect-square mb-2">
+                <div className="aspect-square mb-2.5 rounded-lg overflow-hidden bg-[#F8FAFC]">
                   <ProductCoverVisual product={item} compact />
                 </div>
-                <div className="font-display font-semibold text-xs sm:text-sm text-purple-950 line-clamp-2 min-h-[2.2rem]">
+                <div className="font-display font-semibold text-xs sm:text-sm text-[#0F172A] line-clamp-2 min-h-[2.2rem]">
                   {item.name}
                 </div>
-                <div className="font-mono font-bold text-pink-600 text-sm mt-1">
-                  {item.isFree ? 'Grátis' : formatBRL(item.price)}
+                {item.pagesCount ? (
+                  <div className="text-[11px] font-medium text-[#64748B] mt-0.5">
+                    {item.pagesCount} {item.pagesCount === 1 ? 'página' : 'páginas'} · PDF
+                  </div>
+                ) : null}
+                <div className="font-price font-bold text-[#6D28D9] text-sm mt-1.5">
+                  {item.isFree ? 'Gratuito' : formatBRL(item.price)}
                 </div>
               </button>
             ))}
@@ -319,19 +333,19 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
       {/* Zoom Lightbox */}
       {zoomOpen && (
         <div
-          className="fixed inset-0 z-50 bg-purple-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setZoomOpen(false)}
         >
           <div
-            className="relative w-full max-w-lg aspect-square bg-white rounded-3xl p-4 shadow-2xl"
+            className="relative w-full max-w-lg aspect-square bg-white rounded-xl p-4 shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               onClick={() => setZoomOpen(false)}
-              className="absolute -top-3 -right-3 w-9 h-9 rounded-full bg-yellow-300 text-purple-950 shadow-lg flex items-center justify-center"
+              className="absolute -top-3 -right-3 w-9 h-9 rounded-xl bg-[#0F172A] hover:bg-[#6D28D9] text-white shadow-lg flex items-center justify-center transition-colors"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
             <ProductCoverVisual product={product} imageUrl={activeImageUrl} />
           </div>

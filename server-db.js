@@ -15,7 +15,14 @@ const bundledDbFile = path.join(bundledStorageDir, 'database.json');
 const storageDir = isServerless ? path.join('/tmp', 'um-minuto-storage') : bundledStorageDir;
 const dbFile = path.join(storageDir, 'database.json');
 
-const DATABASE_URL = process.env.DATABASE_URL || '';
+const DATABASE_URL =
+  process.env.DATABASE_URL ||
+  process.env.POSTGRES_URL ||
+  process.env.POSTGRES_PRISMA_URL ||
+  process.env.POSTGRES_URL_NON_POOLING ||
+  process.env.NEON_DATABASE_URL ||
+  process.env.STORAGE_DATABASE_URL ||
+  '';
 const JWT_SECRET =
   process.env.JWT_SECRET ||
   crypto.createHash('sha256').update(`um-minuto-pedagogico:${__dirname}`).digest('hex');
@@ -48,16 +55,22 @@ export function verifyPassword(password, stored) {
 
 let pgPool = null;
 let pgInitialized = false;
-let pgInitPromise = Promise.resolve();
+let pgInitPromise = null;
 let lastPgWritePromise = Promise.resolve();
 
-if (DATABASE_URL) {
+function initPostgresPool() {
+  if (!DATABASE_URL) return Promise.resolve();
+  if (pgInitialized && pgPool) return Promise.resolve();
+  if (pgInitPromise) return pgInitPromise;
+
   try {
-    pgPool = new Pool({
-      connectionString: DATABASE_URL,
-      ssl: { rejectUnauthorized: false },
-      connectionTimeoutMillis: 5000,
-    });
+    if (!pgPool) {
+      pgPool = new Pool({
+        connectionString: DATABASE_URL,
+        ssl: { rejectUnauthorized: false },
+        connectionTimeoutMillis: 8000,
+      });
+    }
     pgInitPromise = pgPool
       .query(`
         CREATE TABLE IF NOT EXISTS um_minuto_store (
@@ -83,14 +96,24 @@ if (DATABASE_URL) {
       .catch((err) => {
         console.warn('PostgreSQL indisponível. Usando banco servidor JSON:', err.message);
         pgInitialized = false;
+        pgInitPromise = null;
       });
+    return pgInitPromise;
   } catch (err) {
     console.warn('Falha ao inicializar pool Postgres:', err.message);
+    pgInitPromise = null;
+    return Promise.resolve();
   }
 }
 
+if (DATABASE_URL) {
+  initPostgresPool();
+}
+
 export async function ensureDbReady() {
-  await pgInitPromise;
+  if (DATABASE_URL && !pgInitialized) {
+    await initPostgresPool();
+  }
   if (isServerless && pgPool && pgInitialized) {
     try {
       const res = await pgPool.query('SELECT data FROM um_minuto_store WHERE id = $1', ['catalog']);
@@ -110,6 +133,16 @@ export async function flushPendingWrites() {
   } catch {
     // already logged
   }
+}
+
+export function getStorageStatus() {
+  const usingPostgres = Boolean(pgPool && pgInitialized);
+  return {
+    persistent: usingPostgres || !isServerless,
+    mode: usingPostgres ? 'postgres' : isServerless ? 'vercel-tmp-ephemeral' : 'local-json',
+    isServerless,
+    hasDatabaseUrl: Boolean(DATABASE_URL),
+  };
 }
 
 const DEFAULT_SETTINGS = {
@@ -813,7 +846,7 @@ function getDefaultUsers() {
       username: 'alessandraramos',
       email: 'alessandra@umminuto.com',
       password: hashPassword(DEFAULT_MANAGER_PASS),
-      role: 'GERENTE',
+      role: 'ADMIN',
       createdAt: '2026-10-15T23:06:56.205Z',
     },
   ];
@@ -916,6 +949,15 @@ export function readDb() {
     if (!Array.isArray(data.users) || data.users.length === 0) {
       data.users = getDefaultUsers();
       dirty = true;
+    } else {
+      // Ensure store owner Alessandra Ramos has full ADMIN role
+      const ale = data.users.find(
+        (u) => u.id === 'usr-alessandra-ramos' || normalizeText(u.username) === 'alessandraramos'
+      );
+      if (ale && ale.role !== 'ADMIN') {
+        ale.role = 'ADMIN';
+        dirty = true;
+      }
     }
     if (!Array.isArray(data.products) || data.products.length === 0) {
       data.products = [...DEFAULT_PRODUCTS];
@@ -1173,14 +1215,35 @@ export const serverDb = {
     const idx = db.products.findIndex((p) => p.id === id);
     const prev = idx >= 0 ? db.products[idx] : {};
 
+    const nextName = product.name !== undefined ? String(product.name).trim() : prev.name || '';
     const slug =
       product.slug ||
-      String(product.name || '')
+      prev.slug ||
+      nextName
         .toLowerCase()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '');
+
+    const nextPrice =
+      product.price !== undefined
+        ? Math.max(0, Number(product.price) || 0)
+        : Math.max(0, Number(prev.price) || 0);
+
+    const nextIsFree =
+      product.isFree !== undefined
+        ? Boolean(product.isFree) || nextPrice === 0
+        : product.price !== undefined
+        ? nextPrice === 0
+        : Boolean(prev.isFree);
+
+    const nextOriginalPrice =
+      product.originalPrice !== undefined
+        ? Number(product.originalPrice) > 0
+          ? Number(product.originalPrice)
+          : undefined
+        : prev.originalPrice;
 
     const nextFileDataUrl =
       product.fileDataUrl === ''
@@ -1193,14 +1256,17 @@ export const serverDb = {
       ...prev,
       ...product,
       id,
+      name: nextName,
       slug,
-      price: Number(product.price) || 0,
-      originalPrice:
-        product.originalPrice && Number(product.originalPrice) > 0
-          ? Number(product.originalPrice)
-          : undefined,
-      isFree: Boolean(product.isFree) || Number(product.price) === 0,
-      available: product.available !== undefined ? Boolean(product.available) : true,
+      price: nextPrice,
+      originalPrice: nextOriginalPrice,
+      isFree: nextIsFree,
+      available:
+        product.available !== undefined
+          ? Boolean(product.available)
+          : prev.available !== undefined
+          ? Boolean(prev.available)
+          : true,
       contents: Array.isArray(product.contents) ? product.contents : prev.contents || [],
       bundleProductIds:
         product.bundleProductIds !== undefined
@@ -1735,14 +1801,18 @@ export const serverDb = {
       (u) => u.id === user.id || normalizeText(u.username) === cleanUsername
     );
     const cleanEmail = user.email ? String(user.email).trim().toLowerCase() : '';
+    const safeRole = user.role === 'GERENTE' ? 'GERENTE' : 'ADMIN';
     if (idx >= 0) {
+      const existing = db.users[idx];
+      const isProtectedOwner =
+        existing.username === 'admin' || existing.username === 'alessandraramos';
       db.users[idx] = {
-        ...db.users[idx],
-        name: user.name ? String(user.name).trim() : db.users[idx].name,
-        username: cleanUsername || db.users[idx].username,
-        email: cleanEmail || db.users[idx].email,
-        role: user.role || db.users[idx].role,
-        password: user.password ? hashPassword(user.password) : db.users[idx].password,
+        ...existing,
+        name: user.name ? String(user.name).trim() : existing.name,
+        username: isProtectedOwner ? existing.username : cleanUsername || existing.username,
+        email: cleanEmail || existing.email,
+        role: isProtectedOwner ? 'ADMIN' : user.role ? safeRole : existing.role,
+        password: user.password ? hashPassword(user.password) : existing.password,
       };
       writeDb(db);
       const { password: _, ...safe } = db.users[idx];
@@ -1754,7 +1824,7 @@ export const serverDb = {
       username: cleanUsername,
       email: cleanEmail || `${cleanUsername}@umminuto.com`,
       password: hashPassword(user.password || '1234'),
-      role: user.role || 'ADMIN',
+      role: safeRole,
       createdAt: new Date().toISOString(),
     };
     db.users.push(created);
@@ -1763,11 +1833,20 @@ export const serverDb = {
     return safe;
   },
 
-  deleteUser(id) {
+  deleteUser(id, actorId = null) {
     const db = readDb();
-    db.users = (db.users || []).filter((u) => u.id !== id && u.username !== 'admin');
+    const target = (db.users || []).find((u) => u.id === id);
+    if (!target) return { error: 'Usuário não encontrado.', status: 404 };
+    if (
+      target.username === 'admin' ||
+      target.username === 'alessandraramos' ||
+      (actorId && target.id === actorId)
+    ) {
+      return { error: 'Não é permitido remover a conta proprietária ou o usuário atual.', status: 400 };
+    }
+    db.users = (db.users || []).filter((u) => u.id !== id);
     writeDb(db);
-    return true;
+    return { success: true };
   },
 
   resetDemoData() {

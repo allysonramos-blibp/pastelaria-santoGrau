@@ -35,7 +35,7 @@ interface StoreHomeProps {
   onCopyCoupon: (code: string) => void;
 }
 
-const ITEMS_PER_PAGE = 8;
+const ITEMS_PER_PAGE = 24;
 
 export const StoreHome: React.FC<StoreHomeProps> = ({
   products,
@@ -68,7 +68,7 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return visibleProducts.filter((p) => {
+    const matched = visibleProducts.filter((p) => {
       if (selectedCategory === 'gratis' && !p.isFree) return false;
       if (selectedCategory !== 'todos' && selectedCategory !== 'gratis' && p.category !== selectedCategory) {
         return false;
@@ -79,7 +79,18 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
       }
       return true;
     });
-  }, [visibleProducts, selectedCategory, searchQuery]);
+
+    // When showing the full catalog right below "Produtos mais novos", place the
+    // other catalog materials first so the exact same 4 cards are not repeated back-to-back.
+    if (selectedCategory === 'todos' && !q && newProducts.length > 0) {
+      const highlightedIds = new Set(newProducts.map((p) => p.id));
+      const otherMaterials = matched.filter((p) => !highlightedIds.has(p.id));
+      const highlightedAtEnd = matched.filter((p) => highlightedIds.has(p.id));
+      return [...otherMaterials, ...highlightedAtEnd];
+    }
+
+    return matched;
+  }, [visibleProducts, selectedCategory, searchQuery, newProducts]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
   const safePage = Math.min(page, totalPages);
@@ -99,17 +110,22 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
   const renderProductCard = (product: Product) => (
     <article
       key={product.id}
-      className="card-soft rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between"
+      className="card-soft rounded-xl p-3 flex flex-col justify-between"
     >
       <div>
         <button
           type="button"
           onClick={() => onOpenProduct(product)}
-          className="block w-full aspect-square mb-2.5 group focus:outline-none"
+          className="relative block w-full aspect-square mb-3 group focus:outline-none rounded-lg overflow-hidden bg-[#F8FAFC]"
         >
-          <div className="w-full h-full transition-transform duration-200 group-hover:scale-[1.03]">
+          <div className="w-full h-full transition-transform duration-200 group-hover:scale-[1.02]">
             <ProductCoverVisual product={product} />
           </div>
+          {product.isFree && (
+            <span className="absolute top-2 left-2 bg-[#FACC15] text-[#0F172A] text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md shadow-xs">
+              Arquivos Grátis
+            </span>
+          )}
         </button>
 
         <button
@@ -117,26 +133,32 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
           onClick={() => onOpenProduct(product)}
           className="text-left w-full"
         >
-          <h3 className="font-display font-semibold text-purple-950 text-xs sm:text-sm leading-snug line-clamp-2 min-h-[2.4rem] hover:text-purple-700 transition-colors">
+          <h3 className="font-display font-semibold text-[#0F172A] text-xs sm:text-sm leading-snug line-clamp-2 min-h-[2.4rem] hover:text-[#6D28D9] transition-colors">
             {product.name}
           </h3>
         </button>
+
+        {product.pagesCount ? (
+          <p className="text-[11px] font-medium text-[#64748B] mt-1">
+            {product.pagesCount} {product.pagesCount === 1 ? 'página' : 'páginas'} · PDF
+          </p>
+        ) : null}
       </div>
 
-      <div className="mt-2 pt-1.5">
-        <div className="flex items-baseline gap-1.5 mb-2">
+      <div className="mt-2.5 pt-2 border-t border-slate-100">
+        <div className="flex items-baseline gap-2 mb-2.5">
           {product.isFree ? (
-            <span className="font-display font-bold text-emerald-600 text-sm sm:text-base">
-              Grátis!
+            <span className="font-price font-bold text-emerald-700 text-sm sm:text-base">
+              Gratuito
             </span>
           ) : (
             <>
               {product.originalPrice && product.originalPrice > product.price && (
-                <span className="text-[11px] text-purple-400 line-through font-mono">
+                <span className="font-price text-xs text-slate-400 line-through">
                   {formatBRL(product.originalPrice)}
                 </span>
               )}
-              <span className="font-mono font-bold text-purple-900 text-sm sm:text-base">
+              <span className="font-price font-bold text-[#0F172A] text-base sm:text-lg">
                 {formatBRL(product.price)}
               </span>
             </>
@@ -147,7 +169,7 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
           <button
             type="button"
             onClick={() => onDownloadFree(product)}
-            className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs py-2.5 rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+            className="w-full bg-[#0F172A] hover:bg-[#6D28D9] text-white font-semibold text-xs py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition-colors"
           >
             <Gift className="w-3.5 h-3.5" />
             Baixar Grátis
@@ -156,7 +178,7 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
           <button
             type="button"
             onClick={() => onAddToCart(product)}
-            className="w-full btn-yellow font-bold text-xs py-2.5 rounded-xl flex items-center justify-center gap-1.5"
+            className="w-full btn-purple font-semibold text-xs py-2.5 rounded-xl flex items-center justify-center gap-1.5"
           >
             <ShoppingCart className="w-3.5 h-3.5" />
             Adicionar ao carrinho
@@ -167,35 +189,41 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
   );
 
   return (
-    <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-8">
-      {/* Promotional Carousel Banner with Official 3D Mascot */}
-      <section className="relative rounded-3xl overflow-hidden shadow-lg border-2 border-purple-200 bg-gradient-to-r from-purple-700 via-violet-600 to-fuchsia-600">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-10">
+      {/* Modern SaaS Promotional Banner */}
+      <section className="relative rounded-xl overflow-hidden border border-slate-200 bg-[#6D28D9] shadow-sm">
         {bannerIndex === 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-12 items-center min-h-[220px] sm:min-h-[250px] p-5 sm:p-8 gap-4">
-            <div className="md:col-span-8 text-white space-y-3 text-center md:text-left">
-              <div className="inline-flex items-center gap-1.5 bg-yellow-300 text-purple-950 font-extrabold text-xs px-3 py-1 rounded-full shadow-sm">
+          <div className="grid grid-cols-1 md:grid-cols-12 items-center min-h-[230px] sm:min-h-[260px] px-14 py-8 sm:py-10 gap-6">
+            <div className="md:col-span-8 text-white space-y-3.5 text-center md:text-left">
+              <div className="inline-flex items-center gap-1.5 bg-white/15 text-white border border-white/20 font-semibold text-xs px-3 py-1 rounded-lg">
                 <Sparkles className="w-3.5 h-3.5" />
                 Oferta de Boas-Vindas
               </div>
-              <h1 className="font-display font-bold text-2xl sm:text-4xl leading-tight drop-shadow-sm">
-                10% de Desconto em sua primeira compra!
+              <h1 className="font-display font-extrabold text-2xl sm:text-4xl leading-tight tracking-tight">
+                10% de desconto na sua primeira compra
               </h1>
-              <p className="text-purple-100 text-sm sm:text-base max-w-xl">
+              <p className="text-purple-100/90 text-sm sm:text-base max-w-xl leading-relaxed">
                 {settings.slogan} Baixe recursos pedagógicos em PDF prontos para imprimir na mesma hora.
               </p>
               <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={handleCopyFirstCoupon}
-                  className="btn-yellow font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl inline-flex items-center gap-2"
+                  className="bg-white hover:bg-slate-50 text-[#0F172A] font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl inline-flex items-center gap-2 transition-colors shadow-xs"
                 >
-                  {copiedCoupon ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  <span>Cupom: <strong className="font-mono">minhaprimeiracompra</strong></span>
+                  {copiedCoupon ? (
+                    <Check className="w-4 h-4 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-4 h-4 text-[#6D28D9]" />
+                  )}
+                  <span>
+                    Cupom: <strong className="font-bold text-[#6D28D9]">minhaprimeiracompra</strong>
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={onOpenClub}
-                  className="bg-white/20 hover:bg-white/30 text-white border border-white/40 font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors"
+                  className="bg-white/10 hover:bg-white/20 text-white border border-white/25 font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors"
                 >
                   Conhecer o Clube
                 </button>
@@ -205,35 +233,35 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
               <img
                 src={OFFICIAL_MASCOT_URL}
                 alt="Professora Um Minuto"
-                className="w-44 sm:w-52 h-44 sm:h-52 object-contain rounded-3xl bg-white/95 p-2 shadow-xl border-4 border-yellow-300"
+                className="w-40 sm:w-48 h-40 sm:h-48 object-contain rounded-xl bg-white p-2.5 shadow-md border border-white/20"
               />
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-12 items-center min-h-[220px] sm:min-h-[250px] p-5 sm:p-8 gap-4 bg-gradient-to-r from-teal-600 via-cyan-600 to-purple-700">
-            <div className="md:col-span-8 text-white space-y-3 text-center md:text-left">
-              <div className="inline-flex items-center gap-1.5 bg-white text-teal-800 font-extrabold text-xs px-3 py-1 rounded-full">
-                <Sparkles className="w-3.5 h-3.5" />
-                Seja Bem-vindo(a)!
+          <div className="grid grid-cols-1 md:grid-cols-12 items-center min-h-[230px] sm:min-h-[260px] px-14 py-8 sm:py-10 gap-6 bg-[#0F172A]">
+            <div className="md:col-span-8 text-white space-y-3.5 text-center md:text-left">
+              <div className="inline-flex items-center gap-1.5 bg-white/10 text-slate-200 border border-white/15 font-semibold text-xs px-3 py-1 rounded-lg">
+                <Sparkles className="w-3.5 h-3.5 text-[#FACC15]" />
+                Plataforma Digital de Ensino
               </div>
-              <h2 className="font-display font-bold text-2xl sm:text-4xl leading-tight">
+              <h2 className="font-display font-extrabold text-2xl sm:text-4xl leading-tight tracking-tight">
                 {settings.storeName} — Recursos Pedagógicos
               </h2>
-              <p className="text-teal-50 text-sm sm:text-base max-w-xl">
+              <p className="text-slate-300 text-sm sm:text-base max-w-xl leading-relaxed">
                 Educação Infantil, Educação Especial, Projetos, Dicas para Professoras, Motivação, Humor e Oração.
               </p>
               <a
                 href="#catalogo"
-                className="inline-flex btn-yellow font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl"
+                className="inline-flex bg-[#6D28D9] hover:bg-[#5B21B6] text-white font-semibold text-xs sm:text-sm px-5 py-2.5 rounded-xl transition-colors"
               >
-                Clique aqui para ver nossa loja
+                Explorar catálogo completo
               </a>
             </div>
             <div className="md:col-span-4 flex justify-center">
               <img
                 src={OFFICIAL_LOGO_URL}
                 alt={settings.storeName}
-                className="w-40 sm:w-48 h-40 sm:h-48 object-cover rounded-full shadow-xl border-4 border-yellow-300"
+                className="w-40 sm:w-48 h-40 sm:h-48 object-cover rounded-xl shadow-md border border-white/15"
               />
             </div>
           </div>
@@ -244,59 +272,59 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
           type="button"
           onClick={() => setBannerIndex((i) => (i === 0 ? 1 : 0))}
           aria-label="Banner anterior"
-          className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/80 hover:bg-white text-purple-800 flex items-center justify-center shadow"
+          className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg bg-white/90 hover:bg-white text-[#0F172A] flex items-center justify-center shadow-xs transition-colors"
         >
-          <ChevronLeft className="w-5 h-5" />
+          <ChevronLeft className="w-4 h-4" />
         </button>
         <button
           type="button"
           onClick={() => setBannerIndex((i) => (i === 0 ? 1 : 0))}
           aria-label="Próximo banner"
-          className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/80 hover:bg-white text-purple-800 flex items-center justify-center shadow"
+          className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg bg-white/90 hover:bg-white text-[#0F172A] flex items-center justify-center shadow-xs transition-colors"
         >
-          <ChevronRight className="w-5 h-5" />
+          <ChevronRight className="w-4 h-4" />
         </button>
-        <div className="absolute bottom-2.5 inset-x-0 flex justify-center gap-1.5">
+        <div className="absolute bottom-3 inset-x-0 flex justify-center gap-1.5">
           {[0, 1].map((idx) => (
             <button
               key={idx}
               type="button"
               onClick={() => setBannerIndex(idx)}
               aria-label={`Ir para banner ${idx + 1}`}
-              className={`h-2 rounded-full transition-all ${
-                bannerIndex === idx ? 'w-6 bg-yellow-300' : 'w-2 bg-white/60'
+              className={`h-1.5 rounded-full transition-all ${
+                bannerIndex === idx ? 'w-6 bg-white' : 'w-2 bg-white/40'
               }`}
             />
           ))}
         </div>
       </section>
 
-      {/* 2 Highlight Feature Tiles (mirrors DOWNLOAD Automático + PIX Rápido) */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-        <div className="rounded-2xl bg-pink-100 border-2 border-pink-300 px-5 py-4 flex items-center gap-4 shadow-xs">
-          <div className="w-12 h-12 rounded-2xl bg-pink-500 text-white flex items-center justify-center shrink-0 shadow-sm">
-            <Download className="w-6 h-6" />
+      {/* 2 Clean Value Prop Tiles */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="rounded-xl bg-white border border-slate-200 px-5 py-4 flex items-center gap-4">
+          <div className="w-11 h-11 rounded-xl bg-[#F5F3FF] text-[#6D28D9] border border-purple-100 flex items-center justify-center shrink-0">
+            <Download className="w-5 h-5" />
           </div>
           <div>
-            <div className="font-display font-bold text-purple-950 text-base sm:text-lg leading-tight">
-              DOWNLOAD <span className="text-pink-600">Automático</span>
+            <div className="font-display font-bold text-[#0F172A] text-sm sm:text-base leading-tight">
+              Download Automático
             </div>
-            <p className="text-xs text-purple-800/80 font-semibold">
-              Liberado na mesma hora na Página de Downloads!
+            <p className="text-xs text-[#475569] mt-0.5">
+              Liberado na mesma hora na sua Página de Downloads.
             </p>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-purple-100 border-2 border-purple-300 px-5 py-4 flex items-center gap-4 shadow-xs">
-          <div className="w-12 h-12 rounded-2xl bg-purple-700 text-yellow-300 flex items-center justify-center shrink-0 shadow-sm">
-            <QrCode className="w-6 h-6" />
+        <div className="rounded-xl bg-white border border-slate-200 px-5 py-4 flex items-center gap-4">
+          <div className="w-11 h-11 rounded-xl bg-[#F5F3FF] text-[#6D28D9] border border-purple-100 flex items-center justify-center shrink-0">
+            <QrCode className="w-5 h-5" />
           </div>
           <div>
-            <div className="font-display font-bold text-purple-950 text-base sm:text-lg leading-tight">
-              PIX <span className="text-purple-700">Rápido</span>
+            <div className="font-display font-bold text-[#0F172A] text-sm sm:text-base leading-tight">
+              PIX Rápido e Seguro
             </div>
-            <p className="text-xs text-purple-800/80 font-semibold">
-              Pague com QR Code ou Copia e Cola sem complicação.
+            <p className="text-xs text-[#475569] mt-0.5">
+              Pague com QR Code ou Copia e Cola com aprovação imediata.
             </p>
           </div>
         </div>
@@ -306,29 +334,36 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
       {selectedCategory === 'todos' && !searchQuery.trim() && newProducts.length > 0 && (
         <section>
           <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display font-bold text-xl sm:text-2xl text-purple-900 tracking-tight">
-              PRODUTOS MAIS NOVOS
-            </h2>
-            <span className="text-xs font-bold text-teal-700 bg-teal-50 border border-teal-200 px-3 py-1 rounded-full">
+            <div>
+              <h2 className="font-display font-bold text-xl sm:text-2xl text-[#0F172A] tracking-tight">
+                Produtos mais novos
+              </h2>
+              <p className="text-xs text-[#475569] mt-0.5">
+                Lançamentos recentes prontos para imprimir e aplicar em sala.
+              </p>
+            </div>
+            <span className="text-xs font-semibold text-[#6D28D9] bg-[#F5F3FF] border border-purple-200 px-2.5 py-1 rounded-lg">
               Novidades
             </span>
           </div>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {newProducts.map(renderProductCard)}
           </div>
         </section>
       )}
 
-      {/* Category Filter Bar + CONHEÇA MAIS */}
+      {/* Category Filter Bar + Catálogo */}
       <section id="catalogo" className="scroll-mt-32">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 className="font-display font-bold text-xl sm:text-2xl text-purple-900 tracking-tight">
-            {selectedCategory === 'gratis'
-              ? 'ARQUIVOS GRÁTIS PARA VOCÊ'
-              : searchQuery.trim()
-              ? `BUSCA: "${searchQuery}"`
-              : 'CONHEÇA MAIS'}
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 className="font-display font-bold text-xl sm:text-2xl text-[#0F172A] tracking-tight">
+              {selectedCategory === 'gratis'
+                ? 'Arquivos Grátis para Você'
+                : searchQuery.trim()
+                ? `Resultados para "${searchQuery}"`
+                : 'Conheça mais materiais'}
+            </h2>
+          </div>
           {(selectedCategory !== 'todos' || searchQuery.trim()) && (
             <button
               type="button"
@@ -337,15 +372,15 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
                 onClearSearch();
                 setPage(1);
               }}
-              className="text-xs font-bold text-purple-700 hover:underline"
+              className="text-xs font-semibold text-[#6D28D9] hover:underline"
             >
               Ver todos os materiais
             </button>
           )}
         </div>
 
-        {/* Category Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-2 mb-4">
+        {/* Clean Category Filter Tabs */}
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-2 mb-5">
           {CATEGORY_LIST.map((cat) => {
             const active = selectedCategory === cat.id;
             return (
@@ -356,10 +391,10 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
                   onSelectCategory(cat.id);
                   setPage(1);
                 }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${
                   active
-                    ? 'bg-purple-700 text-white border-purple-800 shadow-sm'
-                    : 'bg-white text-purple-900 border-purple-200 hover:border-purple-400'
+                    ? 'bg-[#6D28D9] text-white border-[#6D28D9]'
+                    : 'bg-white text-[#475569] border-slate-200 hover:border-slate-300 hover:text-[#0F172A]'
                 }`}
               >
                 {cat.shortLabel}
@@ -369,11 +404,11 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
         </div>
 
         {paginatedProducts.length === 0 ? (
-          <div className="card-soft rounded-2xl p-8 text-center">
-            <p className="font-display font-bold text-purple-800 text-lg mb-1">
+          <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
+            <p className="font-display font-bold text-[#0F172A] text-lg mb-1">
               Nenhum recurso encontrado
             </p>
-            <p className="text-sm text-purple-600 mb-4">
+            <p className="text-sm text-[#475569] mb-4">
               Tente outro termo de busca ou escolha uma categoria diferente.
             </p>
             <button
@@ -383,20 +418,20 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
                 onClearSearch();
                 setPage(1);
               }}
-              className="btn-purple text-xs font-bold px-5 py-2.5 rounded-xl"
+              className="btn-purple text-xs font-semibold px-5 py-2.5 rounded-xl"
             >
               Mostrar catálogo completo
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {paginatedProducts.map(renderProductCard)}
           </div>
         )}
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-center gap-2 mt-6">
+          <div className="flex items-center justify-center gap-2 mt-8">
             {Array.from({ length: totalPages }).map((_, idx) => {
               const num = idx + 1;
               return (
@@ -404,10 +439,10 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
                   key={num}
                   type="button"
                   onClick={() => setPage(num)}
-                  className={`w-9 h-9 rounded-xl font-bold text-sm border transition-colors ${
+                  className={`w-9 h-9 rounded-xl font-semibold text-sm border transition-colors tabular-nums ${
                     safePage === num
-                      ? 'bg-purple-700 text-white border-purple-800'
-                      : 'bg-white text-purple-800 border-purple-200 hover:bg-purple-50'
+                      ? 'bg-[#6D28D9] text-white border-[#6D28D9]'
+                      : 'bg-white text-[#475569] border-slate-200 hover:border-slate-300 hover:text-[#0F172A]'
                   }`}
                 >
                   {num}
@@ -418,32 +453,39 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
         )}
       </section>
 
-      {/* O QUE ESTÃO FALANDO (WhatsApp testimonials carousel) */}
+      {/* O QUE ESTÃO FALANDO */}
       {activeTestimonial && (
-        <section className="rounded-3xl bg-purple-50/80 border-2 border-purple-200 p-5 sm:p-7">
-          <h2 className="font-display font-bold text-xl sm:text-2xl text-purple-900 text-center mb-5">
-            O QUE ESTÃO FALANDO
-          </h2>
+        <section className="rounded-xl bg-white border border-slate-200 p-6 sm:p-8">
+          <div className="text-center mb-6">
+            <h2 className="font-display font-bold text-xl sm:text-2xl text-[#0F172A]">
+              O que as professoras estão falando
+            </h2>
+            <p className="text-xs text-[#475569] mt-1">
+              Depoimentos reais de quem utiliza nossos materiais no dia a dia.
+            </p>
+          </div>
 
           <div className="max-w-lg mx-auto relative">
-            <div className="rounded-2xl overflow-hidden shadow-md border border-emerald-200 bg-white">
-              <div className="bg-emerald-700 text-white px-4 py-2.5 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-yellow-300 text-purple-950 font-display font-bold flex items-center justify-center text-sm">
+            <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
+              <div className="bg-[#0F172A] text-white px-4 py-3 flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-[#6D28D9] text-white font-display font-bold flex items-center justify-center text-sm">
                   {activeTestimonial.name.charAt(0)}
                 </div>
                 <div className="leading-tight">
-                  <div className="font-bold text-sm">{activeTestimonial.name}</div>
-                  <div className="text-[11px] text-emerald-100">{activeTestimonial.role}</div>
+                  <div className="font-semibold text-sm">{activeTestimonial.name}</div>
+                  <div className="text-[11px] text-slate-300">{activeTestimonial.role}</div>
                 </div>
               </div>
-              <div className="bg-whatsapp-doodle p-4 space-y-2.5">
-                <div className="max-w-[88%] bg-white rounded-2xl rounded-tl-sm px-3.5 py-2.5 shadow-xs text-sm text-gray-800">
+              <div className="bg-[#F8FAFC] p-4 space-y-2.5">
+                <div className="max-w-[88%] bg-white border border-slate-200 rounded-xl rounded-tl-sm px-3.5 py-2.5 text-sm text-[#0F172A]">
                   <p>{activeTestimonial.incoming}</p>
-                  <div className="text-[10px] text-gray-400 text-right mt-1">{activeTestimonial.time}</div>
+                  <div className="text-[10px] text-slate-400 text-right mt-1">
+                    {activeTestimonial.time}
+                  </div>
                 </div>
-                <div className="max-w-[88%] ml-auto bg-[#dcf8c6] rounded-2xl rounded-tr-sm px-3.5 py-2.5 shadow-xs text-sm text-gray-800">
+                <div className="max-w-[88%] ml-auto bg-[#F5F3FF] border border-purple-200 rounded-xl rounded-tr-sm px-3.5 py-2.5 text-sm text-[#0F172A]">
                   <p>{activeTestimonial.reply}</p>
-                  <div className="text-[10px] text-emerald-700 text-right mt-1">
+                  <div className="text-[10px] text-[#6D28D9] text-right mt-1 font-medium">
                     Um Minuto · {activeTestimonial.time}
                   </div>
                 </div>
@@ -457,7 +499,7 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
                   setTestimonialIndex((i) => (i - 1 + testimonials.length) % testimonials.length)
                 }
                 aria-label="Depoimento anterior"
-                className="w-8 h-8 rounded-full bg-white border border-purple-200 text-purple-700 flex items-center justify-center shadow-xs hover:bg-purple-100"
+                className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-[#475569] hover:text-[#0F172A] hover:bg-slate-50 flex items-center justify-center transition-colors"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -468,8 +510,8 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
                     type="button"
                     onClick={() => setTestimonialIndex(idx)}
                     aria-label={`Ver depoimento ${idx + 1}`}
-                    className={`h-2 rounded-full transition-all ${
-                      testimonialIndex === idx ? 'w-5 bg-purple-700' : 'w-2 bg-purple-300'
+                    className={`h-1.5 rounded-full transition-all ${
+                      testimonialIndex === idx ? 'w-5 bg-[#6D28D9]' : 'w-2 bg-slate-300'
                     }`}
                   />
                 ))}
@@ -478,7 +520,7 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
                 type="button"
                 onClick={() => setTestimonialIndex((i) => (i + 1) % testimonials.length)}
                 aria-label="Próximo depoimento"
-                className="w-8 h-8 rounded-full bg-white border border-purple-200 text-purple-700 flex items-center justify-center shadow-xs hover:bg-purple-100"
+                className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-[#475569] hover:text-[#0F172A] hover:bg-slate-50 flex items-center justify-center transition-colors"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -488,19 +530,19 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
       )}
 
       {/* Instagram Community Card */}
-      <section className="card-soft rounded-3xl p-5 sm:p-7">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-5">
+      <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-3.5 text-center sm:text-left">
             <img
               src={OFFICIAL_LOGO_URL}
               alt={settings.instagramHandle}
-              className="w-16 h-16 rounded-full object-cover border-4 border-pink-300 shadow-sm shrink-0"
+              className="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0"
             />
             <div>
-              <div className="font-display font-bold text-purple-950 text-lg">
+              <div className="font-display font-bold text-[#0F172A] text-base sm:text-lg">
                 {settings.instagramHandle}
               </div>
-              <p className="text-xs sm:text-sm text-purple-700 font-semibold max-w-md">
+              <p className="text-xs sm:text-sm text-[#475569] max-w-md">
                 {settings.slogan} Dicas diárias, recursos gratuitos, motivação e fé para professoras.
               </p>
             </div>
@@ -510,20 +552,20 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
             href={settings.instagramUrl}
             target="_blank"
             rel="noreferrer"
-            className="btn-pink font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl inline-flex items-center gap-2 shrink-0"
+            className="btn-purple font-semibold text-xs sm:text-sm px-5 py-2.5 rounded-xl inline-flex items-center gap-2 shrink-0"
           >
             <Instagram className="w-4 h-4" />
-            Visite meu Instagram
+            Seguir no Instagram
           </a>
         </div>
 
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
           {visibleProducts.slice(0, 6).map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => onOpenProduct(p)}
-              className="aspect-square rounded-xl overflow-hidden hover:scale-105 transition-transform"
+              className="aspect-square rounded-xl overflow-hidden border border-slate-200 hover:border-[#6D28D9] transition-colors"
               title={p.name}
             >
               <ProductCoverVisual product={p} compact />

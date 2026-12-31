@@ -243,7 +243,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-pedagogic-pattern text-[#3f2e3e]">
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
       <StoreHeader
         settings={settings}
         user={user}
@@ -326,8 +326,9 @@ export function App() {
           />
         )}
 
-        {route === 'admin' && authService.isStaff(user) && (
+        {route === 'admin' && user && authService.isStaff(user) && (
           <AdminPanel
+            currentUser={user}
             products={products}
             settings={settings}
             onBack={() => navigate('home')}
@@ -394,18 +395,13 @@ export function App() {
         }}
       />
 
-      {/* Floating WhatsApp & Bag */}
-      <WhatsAppWidget
-        settings={settings}
-        cartCount={cartCount}
-        onOpenCart={() => setCartOpen(true)}
-        hideBagButton={route === 'checkout' || route === 'admin'}
-      />
+      {/* Floating bottom-right WhatsApp */}
+      <WhatsAppWidget settings={settings} />
 
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed top-14 right-4 z-50 bg-purple-900 text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-xl border border-purple-700 flex items-center gap-2 max-w-xs">
-          <Check className="w-4 h-4 text-yellow-300 shrink-0" />
+        <div className="fixed top-14 right-4 z-50 bg-[#0F172A] text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-lg border border-slate-700 flex items-center gap-2.5 max-w-xs">
+          <Check className="w-4 h-4 text-[#FACC15] shrink-0" />
           <span>{toast}</span>
         </div>
       )}

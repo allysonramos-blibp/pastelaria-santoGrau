@@ -8,6 +8,7 @@ import {
   verifyAuthToken,
   ensureDbReady,
   flushPendingWrites,
+  getStorageStatus,
 } from './server-db.js';
 import {
   createMercadoPagoPixPayment,
@@ -48,7 +49,16 @@ app.use('/api', async (req, res, next) => {
 function requireStaff(req, res, next) {
   const user = verifyAuthToken(req.headers['authorization'] || '');
   if (!user || (user.role !== 'ADMIN' && user.role !== 'GERENTE')) {
-    return res.status(403).json({ error: 'Acesso restrito à administração.' });
+    return res.status(403).json({ error: 'Acesso restrito à equipe da loja.' });
+  }
+  req.user = user;
+  next();
+}
+
+function requireAdmin(req, res, next) {
+  const user = verifyAuthToken(req.headers['authorization'] || '');
+  if (!user || user.role !== 'ADMIN') {
+    return res.status(403).json({ error: 'Acesso exclusivo da administradora (Dona da Loja).' });
   }
   req.user = user;
   next();
@@ -65,7 +75,12 @@ function requireAuth(req, res, next) {
 
 // Health
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'UP', service: 'Um Minuto API', time: new Date().toISOString() });
+  res.json({
+    status: 'UP',
+    service: 'Um Minuto API',
+    storage: getStorageStatus(),
+    time: new Date().toISOString(),
+  });
 });
 
 // Public store sync bundle (NO sensitive user/order data!)
@@ -96,7 +111,7 @@ app.put('/api/products/:id', requireStaff, (req, res) => {
   res.json(serverDb.saveProduct({ ...req.body, id: req.params.id }));
 });
 
-app.delete('/api/products/:id', requireStaff, (req, res) => {
+app.delete('/api/products/:id', requireAdmin, (req, res) => {
   serverDb.deleteProduct(req.params.id);
   res.json({ success: true });
 });
@@ -123,7 +138,10 @@ app.delete('/api/coupons/:id', requireStaff, (req, res) => {
 
 // Payments (Mercado Pago Automatic PIX)
 app.get('/api/payments/config', (_req, res) => {
-  res.json(getPublicPaymentConfig());
+  res.json({
+    ...getPublicPaymentConfig(),
+    storage: getStorageStatus(),
+  });
 });
 
 app.post('/api/payments/pix', async (req, res) => {
@@ -303,8 +321,8 @@ app.patch('/api/orders/:id/status', requireStaff, (req, res) => {
   res.json(updated);
 });
 
-// Staff-only manual subscription activation (customers pay via /api/payments/pix)
-app.post('/api/subscriptions/activate', requireStaff, (req, res) => {
+// Admin-only manual subscription activation (customers pay via /api/payments/pix)
+app.post('/api/subscriptions/activate', requireAdmin, (req, res) => {
   const targetCustomerId = req.body?.customerId;
   if (!targetCustomerId) {
     return res.status(400).json({ error: 'ID do cliente é obrigatório.' });
@@ -324,16 +342,16 @@ app.post('/api/messages', (req, res) => {
   res.status(201).json(serverDb.saveMessage(req.body));
 });
 
-// Settings
+// Settings (Admin-only write)
 app.get('/api/settings', (_req, res) => {
   res.json(serverDb.getSettings());
 });
 
-app.put('/api/settings', requireStaff, (req, res) => {
+app.put('/api/settings', requireAdmin, (req, res) => {
   res.json(serverDb.saveSettings(req.body || {}));
 });
 
-// Customers list (admin only)
+// Customers list (staff)
 app.get('/api/customers', requireStaff, (_req, res) => {
   res.json(serverDb.getCustomers());
 });
@@ -360,25 +378,26 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
   res.json({ success: true, user: req.user });
 });
 
-// Staff management
-app.get('/api/users', requireStaff, (_req, res) => {
+// Staff management (Admin-only)
+app.get('/api/users', requireAdmin, (_req, res) => {
   res.json(serverDb.getUsers());
 });
 
-app.post('/api/users', requireStaff, (req, res) => {
+app.post('/api/users', requireAdmin, (req, res) => {
   if (!req.body?.name || !req.body?.username) {
     return res.status(400).json({ error: 'Nome e usuário são obrigatórios.' });
   }
   res.status(201).json(serverDb.saveUser(req.body));
 });
 
-app.delete('/api/users/:id', requireStaff, (req, res) => {
-  serverDb.deleteUser(req.params.id);
+app.delete('/api/users/:id', requireAdmin, (req, res) => {
+  const result = serverDb.deleteUser(req.params.id, req.user?.id);
+  if (result?.error) return res.status(result.status || 400).json({ error: result.error });
   res.json({ success: true });
 });
 
-// Reset demo catalog
-app.post('/api/reset', requireStaff, (_req, res) => {
+// Reset demo catalog (Admin-only)
+app.post('/api/reset', requireAdmin, (_req, res) => {
   res.json({ success: true, bundle: serverDb.resetDemoData() });
 });
 

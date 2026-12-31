@@ -33,7 +33,7 @@ export const ClubModal: React.FC<ClubModalProps> = ({
   onOpenLogin,
   onSubscribed,
 }) => {
-  const [plan, setPlan] = useState<'mensal' | 'anual'>('mensal');
+  const [plan, setPlan] = useState<'mensal' | 'anual'>('anual');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [pendingOrder, setPendingOrder] = useState<DigitalOrder | null>(null);
@@ -146,54 +146,59 @@ export const ClubModal: React.FC<ClubModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-purple-950/65 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl border-2 border-purple-200 max-h-[92vh] overflow-y-auto">
-        <div className="bg-gradient-to-r from-purple-700 via-violet-700 to-fuchsia-600 p-5 sm:p-6 text-white flex items-center justify-between gap-4">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl max-w-2xl w-full overflow-hidden shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+        {/* Clean White Header (No solid purple gradient) */}
+        <div className="bg-white border-b border-slate-200 p-5 sm:p-6 flex items-start justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <img
               src={OFFICIAL_MASCOT_URL}
               alt="Clube Um Minuto"
-              className="w-16 h-16 rounded-2xl bg-white p-1 object-contain border-2 border-yellow-300 shrink-0"
+              className="w-14 h-14 rounded-xl bg-[#F8FAFC] p-1 object-contain border border-slate-200 shrink-0"
             />
             <div>
-              <div className="inline-flex items-center gap-1 bg-yellow-300 text-purple-950 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase mb-1">
-                <Sparkles className="w-3 h-3" />
-                Acesso Total
+              <div className="inline-flex items-center gap-1 text-[#6D28D9] text-[11px] font-bold uppercase tracking-wider mb-0.5">
+                <Sparkles className="w-3.5 h-3.5" />
+                Acesso Total ao Catálogo
               </div>
-              <h2 className="font-display font-bold text-xl sm:text-2xl leading-tight">
+              <h2 className="font-display font-bold text-xl sm:text-2xl text-[#0F172A] leading-tight">
                 Clube de Assinatura Um Minuto
               </h2>
+              <p className="text-xs text-[#475569] mt-0.5">
+                Baixe todos os recursos pedagógicos em PDF sem limites.
+              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white shrink-0"
+            aria-label="Fechar"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-[#0F172A] hover:bg-slate-100 shrink-0 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-5 sm:p-6 space-y-5">
+        <div className="p-5 sm:p-6 space-y-6">
           {pendingOrder ? (
             approved ? (
               <div className="text-center py-6 space-y-3">
                 <CheckCircle2 className="w-14 h-14 text-emerald-600 mx-auto" />
-                <h3 className="font-display font-bold text-xl text-emerald-900">
+                <h3 className="font-display font-bold text-xl text-[#0F172A]">
                   Assinatura Clube Ativada!
                 </h3>
-                <p className="text-sm text-emerald-700 font-semibold">
+                <p className="text-sm text-[#475569]">
                   Todos os materiais da loja já estão liberados para você!
                 </p>
               </div>
             ) : (
               <div className="space-y-4">
                 <div className="text-center space-y-1">
-                  <span className="inline-flex items-center gap-1.5 bg-teal-100 text-teal-900 text-xs font-extrabold px-3 py-1 rounded-full">
+                  <span className="inline-flex items-center gap-1.5 bg-purple-50 text-[#6D28D9] border border-purple-200 text-xs font-bold px-3 py-1 rounded-lg tabular-nums">
                     <QrCode className="w-3.5 h-3.5" />
                     PIX Assinatura · {formatBRL(pendingOrder.total)}
                   </span>
-                  <p className="text-xs text-purple-700 font-semibold">
+                  <p className="text-xs text-[#475569]">
                     Pague o PIX abaixo para liberar todo o catálogo automaticamente.
                   </p>
                 </div>
@@ -203,35 +208,35 @@ export const ClubModal: React.FC<ClubModalProps> = ({
                     <img
                       src={`data:image/png;base64,${pendingOrder.pixQrCodeBase64}`}
                       alt="QR Code PIX Clube Um Minuto"
-                      className="w-48 h-48 rounded-2xl border-2 border-teal-300 p-2 bg-white"
+                      className="w-48 h-48 rounded-xl border border-slate-200 p-2 bg-white"
                     />
                   </div>
                 )}
 
-                <div className="bg-teal-50 border border-teal-200 rounded-2xl p-3.5 space-y-2.5">
-                  <div className="bg-white border border-teal-200 rounded-xl p-2.5 font-mono text-[11px] break-all max-h-20 overflow-y-auto">
+                <div className="bg-[#F8FAFC] border border-slate-200 rounded-xl p-4 space-y-3">
+                  <div className="bg-white border border-slate-200 rounded-lg p-2.5 font-mono text-[11px] text-[#475569] break-all max-h-20 overflow-y-auto">
                     {activePixCode}
                   </div>
                   <button
                     type="button"
                     onClick={handleCopy}
-                    className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs py-2.5 rounded-xl inline-flex items-center justify-center gap-1.5"
+                    className="w-full btn-purple font-semibold text-xs py-2.5 rounded-xl inline-flex items-center justify-center gap-1.5"
                   >
                     {copiedPix ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                     {copiedPix ? 'Código PIX Copiado!' : 'Copiar Código PIX'}
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 bg-purple-50 border border-purple-200 rounded-xl px-3.5 py-2.5">
-                  <span className="text-xs font-bold text-purple-900 inline-flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin text-purple-600" />
+                <div className="flex items-center justify-between gap-2 bg-purple-50/70 border border-purple-200 rounded-xl px-4 py-3">
+                  <span className="text-xs font-semibold text-[#0F172A] inline-flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#6D28D9]" />
                     Aguardando pagamento PIX...
                   </span>
                   <button
                     type="button"
                     onClick={() => checkStatus(false)}
                     disabled={checking}
-                    className="text-xs font-bold text-purple-800 bg-white border border-purple-200 px-3 py-1.5 rounded-lg inline-flex items-center gap-1"
+                    className="text-xs font-semibold text-[#0F172A] bg-white border border-slate-200 hover:border-[#6D28D9] px-3 py-1.5 rounded-lg inline-flex items-center gap-1 transition-colors"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
                     Verificar
@@ -241,63 +246,89 @@ export const ClubModal: React.FC<ClubModalProps> = ({
             )
           ) : (
             <>
-              <ul className="space-y-2">
+              <ul className="space-y-2.5 bg-[#F8FAFC] border border-slate-200 rounded-xl p-4">
                 {benefits.map((b, idx) => (
                   <li
                     key={idx}
-                    className="flex items-start gap-2 text-sm font-semibold text-purple-900"
+                    className="flex items-start gap-2.5 text-sm font-medium text-[#0F172A]"
                   >
-                    <Check className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
+                    <Check className="w-4 h-4 text-[#6D28D9] shrink-0 mt-0.5" />
                     <span>{b}</span>
                   </li>
                 ))}
               </ul>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Plano Mensal */}
                 <button
                   type="button"
                   onClick={() => setPlan('mensal')}
-                  className={`p-4 rounded-2xl border-2 text-left transition-all ${
+                  className={`p-5 rounded-xl text-left transition-all ${
                     plan === 'mensal'
-                      ? 'border-purple-600 bg-purple-50 shadow-sm'
-                      : 'border-purple-200 hover:border-purple-400'
+                      ? 'border-2 border-[#6D28D9] bg-purple-50/40 ring-2 ring-[#6D28D9]/10'
+                      : 'border border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
-                  <div className="text-xs font-extrabold uppercase text-purple-600">
-                    Plano Mensal
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wide text-[#475569]">
+                      Plano Mensal
+                    </span>
+                    <span
+                      className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                        plan === 'mensal' ? 'border-[#6D28D9]' : 'border-slate-300'
+                      }`}
+                    >
+                      {plan === 'mensal' && (
+                        <span className="w-2 h-2 rounded-full bg-[#6D28D9]" />
+                      )}
+                    </span>
                   </div>
-                  <div className="font-mono font-bold text-2xl text-purple-950 mt-1">
+                  <div className="font-bold text-2xl text-[#0F172A] mt-2 tabular-nums">
                     {formatBRL(settings.clubMonthlyPrice)}
-                    <span className="text-xs font-sans font-semibold text-purple-600">/mês</span>
+                    <span className="text-xs font-medium text-[#475569] ml-0.5">/mês</span>
                   </div>
-                  <div className="text-xs text-purple-700 mt-1">Cancele quando quiser</div>
+                  <div className="text-xs text-[#475569] mt-1">Cancele quando quiser</div>
                 </button>
 
+                {/* Plano Anual — Highlighted with 2px purple border & soft purple tint + #FACC15 badge */}
                 <button
                   type="button"
                   onClick={() => setPlan('anual')}
-                  className={`relative p-4 rounded-2xl border-2 text-left transition-all ${
+                  className={`relative p-5 rounded-xl text-left transition-all border-2 border-[#6D28D9] ${
                     plan === 'anual'
-                      ? 'border-pink-500 bg-pink-50 shadow-sm'
-                      : 'border-purple-200 hover:border-pink-300'
+                      ? 'bg-[#F5F3FF] ring-2 ring-[#6D28D9]/15'
+                      : 'bg-[#F5F3FF]/60 hover:bg-[#F5F3FF]'
                   }`}
                 >
-                  <span className="absolute -top-2.5 right-3 bg-yellow-300 text-purple-950 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                  <span className="absolute -top-2.5 right-3 bg-[#FACC15] text-[#0F172A] text-[10px] font-extrabold px-2.5 py-0.5 rounded-md shadow-xs uppercase tracking-wide">
                     Mais vantajoso
                   </span>
-                  <div className="text-xs font-extrabold uppercase text-pink-600">Plano Anual</div>
-                  <div className="font-mono font-bold text-2xl text-purple-950 mt-1">
-                    {formatBRL(settings.clubAnnualPrice)}
-                    <span className="text-xs font-sans font-semibold text-purple-600">/ano</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wide text-[#6D28D9]">
+                      Plano Anual
+                    </span>
+                    <span
+                      className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                        plan === 'anual' ? 'border-[#6D28D9]' : 'border-purple-300'
+                      }`}
+                    >
+                      {plan === 'anual' && (
+                        <span className="w-2 h-2 rounded-full bg-[#6D28D9]" />
+                      )}
+                    </span>
                   </div>
-                  <div className="text-xs text-purple-700 mt-1">
-                    Equivale a {formatBRL(settings.clubAnnualPrice / 12)}/mês
+                  <div className="font-bold text-2xl text-[#0F172A] mt-2 tabular-nums">
+                    {formatBRL(settings.clubAnnualPrice)}
+                    <span className="text-xs font-medium text-[#475569] ml-0.5">/ano</span>
+                  </div>
+                  <div className="text-xs text-[#475569] mt-1 tabular-nums">
+                    Equivale a <strong className="text-[#6D28D9]">{formatBRL(settings.clubAnnualPrice / 12)}/mês</strong>
                   </div>
                 </button>
               </div>
 
               {error && (
-                <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-bold px-3.5 py-2.5 rounded-xl">
+                <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold px-3.5 py-2.5 rounded-xl">
                   {error}
                 </div>
               )}
@@ -306,7 +337,7 @@ export const ClubModal: React.FC<ClubModalProps> = ({
                 type="button"
                 onClick={handleSubscribe}
                 disabled={loading}
-                className="w-full btn-yellow font-bold text-base py-3.5 rounded-2xl"
+                className="w-full btn-purple font-semibold text-sm py-3.5 rounded-xl"
               >
                 {user
                   ? loading
@@ -314,7 +345,7 @@ export const ClubModal: React.FC<ClubModalProps> = ({
                     : `Assinar Clube ${plan === 'mensal' ? 'Mensal' : 'Anual'} via PIX`
                   : 'Entrar ou criar conta para assinar'}
               </button>
-              <p className="text-[11px] text-center text-purple-500">
+              <p className="text-xs text-center text-[#475569]">
                 Liberação automática após a confirmação do pagamento PIX.
               </p>
             </>

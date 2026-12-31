@@ -59,20 +59,20 @@ export const LoginModal: React.FC<LoginModalProps> = ({ open, onClose, onSuccess
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-purple-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border-2 border-purple-200 space-y-4">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
               src={OFFICIAL_LOGO_URL}
               alt="Um Minuto"
-              className="w-12 h-12 rounded-2xl object-cover border border-purple-200"
+              className="w-11 h-11 rounded-xl object-cover border border-slate-200"
             />
             <div>
-              <h2 className="font-display font-bold text-xl text-purple-950">
+              <h2 className="font-display font-bold text-lg text-[#0F172A]">
                 {mode === 'login' ? 'Acessar Conta' : 'Criar Conta'}
               </h2>
-              <p className="text-xs text-purple-600 font-semibold">
+              <p className="text-xs text-[#475569]">
                 {mode === 'login'
                   ? 'Clientes, assinantes Clube e equipe Um Minuto'
                   : 'Cadastre-se para salvar seus materiais e downloads'}
@@ -82,24 +82,24 @@ export const LoginModal: React.FC<LoginModalProps> = ({ open, onClose, onSuccess
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl text-purple-700 hover:bg-purple-50"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-[#0F172A] hover:bg-slate-100"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Mode toggle */}
-        <div className="grid grid-cols-2 bg-purple-50 p-1 rounded-2xl border border-purple-100">
+        <div className="grid grid-cols-2 bg-[#F8FAFC] p-1 rounded-xl border border-slate-200">
           <button
             type="button"
             onClick={() => {
               setMode('login');
               setError('');
             }}
-            className={`py-2 rounded-xl text-xs font-bold transition-all ${
+            className={`py-2 rounded-lg text-xs font-semibold transition-all ${
               mode === 'login'
-                ? 'bg-white text-purple-900 shadow-xs'
-                : 'text-purple-600 hover:text-purple-900'
+                ? 'bg-white text-[#0F172A] shadow-xs border border-slate-200/80'
+                : 'text-[#475569] hover:text-[#0F172A]'
             }`}
           >
             Entrar
@@ -110,21 +110,21 @@ export const LoginModal: React.FC<LoginModalProps> = ({ open, onClose, onSuccess
               setMode('register');
               setError('');
             }}
-            className={`py-2 rounded-xl text-xs font-bold transition-all ${
+            className={`py-2 rounded-lg text-xs font-semibold transition-all ${
               mode === 'register'
-                ? 'bg-white text-purple-900 shadow-xs'
-                : 'text-purple-600 hover:text-purple-900'
+                ? 'bg-white text-[#0F172A] shadow-xs border border-slate-200/80'
+                : 'text-[#475569] hover:text-[#0F172A]'
             }`}
           >
             Criar conta
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form onSubmit={handleSubmit} className="space-y-3.5">
           {mode === 'register' && (
             <>
               <div>
-                <label className="text-xs font-bold text-purple-800 block mb-1">
+                <label className="text-xs font-semibold text-[#0F172A] block mb-1.5">
                   Nome completo
                 </label>
                 <input
@@ -132,25 +132,25 @@ export const LoginModal: React.FC<LoginModalProps> = ({ open, onClose, onSuccess
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ex.: Professora Ana"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 text-sm outline-none focus:border-purple-600"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-[#6D28D9]/15"
                 />
               </div>
               <div>
-                <label className="text-xs font-bold text-purple-800 block mb-1">
+                <label className="text-xs font-semibold text-[#0F172A] block mb-1.5">
                   WhatsApp
                 </label>
                 <input
                   value={whatsapp}
                   onChange={(e) => setWhatsapp(e.target.value)}
                   placeholder="(11) 99999-9999"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 text-sm outline-none focus:border-purple-600"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-[#6D28D9]/15"
                 />
               </div>
             </>
           )}
 
           <div>
-            <label className="text-xs font-bold text-purple-800 block mb-1">
+            <label className="text-xs font-semibold text-[#0F172A] block mb-1.5">
               {mode === 'login' ? 'E-mail ou usuário' : 'E-mail'}
             </label>
             <input
@@ -160,12 +160,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({ open, onClose, onSuccess
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               placeholder={mode === 'login' ? 'seuemail@exemplo.com' : 'voce@exemplo.com'}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 text-sm outline-none focus:border-purple-600"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-[#6D28D9]/15"
             />
           </div>
 
           <div>
-            <label className="text-xs font-bold text-purple-800 block mb-1">Senha</label>
+            <label className="text-xs font-semibold text-[#0F172A] block mb-1.5">Senha</label>
             <div className="relative">
               <input
                 type={showPass ? 'text' : 'password'}
@@ -174,12 +174,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({ open, onClose, onSuccess
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Digite sua senha"
-                className="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-purple-200 text-sm outline-none focus:border-purple-600"
+                className="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-slate-200 text-sm text-[#0F172A] placeholder:text-slate-400 outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-[#6D28D9]/15"
               />
               <button
                 type="button"
                 onClick={() => setShowPass((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-purple-600"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0F172A]"
               >
                 {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -187,7 +187,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ open, onClose, onSuccess
           </div>
 
           {error && (
-            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-bold text-red-700">
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-semibold text-red-700">
               {error}
             </div>
           )}
@@ -195,16 +195,16 @@ export const LoginModal: React.FC<LoginModalProps> = ({ open, onClose, onSuccess
           <button
             type="submit"
             disabled={loading}
-            className="w-full btn-purple font-bold text-sm py-3 rounded-xl flex items-center justify-center gap-2"
+            className="w-full btn-purple font-semibold text-sm py-3 rounded-xl flex items-center justify-center gap-2"
           >
             {mode === 'login' ? (
               <>
-                <Lock className="w-4 h-4 text-yellow-300" />
+                <Lock className="w-4 h-4" />
                 {loading ? 'Entrando...' : 'Entrar'}
               </>
             ) : (
               <>
-                <UserPlus className="w-4 h-4 text-yellow-300" />
+                <UserPlus className="w-4 h-4" />
                 {loading ? 'Criando conta...' : 'Cadastrar e entrar'}
               </>
             )}

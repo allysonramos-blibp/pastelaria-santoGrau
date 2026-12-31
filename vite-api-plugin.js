@@ -1,4 +1,4 @@
-import { serverDb, createAuthToken, verifyAuthToken } from './server-db.js';
+import { serverDb, createAuthToken, verifyAuthToken, getStorageStatus } from './server-db.js';
 import {
   createMercadoPagoPixPayment,
   fetchMercadoPagoPayment,
@@ -43,11 +43,17 @@ export function viteApiPlugin() {
         const queryParams = new URLSearchParams(queryString);
         const parts = pathOnly.split('/');
         const authUser = verifyAuthToken(req.headers['authorization'] || '');
-        const isStaff = authUser && (authUser.role === 'ADMIN' || authUser.role === 'GERENTE');
+        const isAdmin = Boolean(authUser && authUser.role === 'ADMIN');
+        const isStaff = Boolean(authUser && (authUser.role === 'ADMIN' || authUser.role === 'GERENTE'));
 
         try {
           if (pathOnly === '/api/health' && req.method === 'GET') {
-            return send(200, { status: 'UP', service: 'Um Minuto API', time: new Date().toISOString() });
+            return send(200, {
+              status: 'UP',
+              service: 'Um Minuto API',
+              storage: getStorageStatus(),
+              time: new Date().toISOString(),
+            });
           }
 
           if (pathOnly === '/api/sync' && req.method === 'GET') {
@@ -73,12 +79,13 @@ export function viteApiPlugin() {
 
           if (pathOnly.startsWith('/api/products/')) {
             const id = decodeURIComponent(parts[3] || '');
-            if (!isStaff) return send(403, { error: 'Acesso restrito.' });
             if (req.method === 'PUT') {
+              if (!isStaff) return send(403, { error: 'Acesso restrito.' });
               const body = await readBody();
               return send(200, serverDb.saveProduct({ ...body, id }));
             }
             if (req.method === 'DELETE') {
+              if (!isAdmin) return send(403, { error: 'Acesso exclusivo da administradora (Dona da Loja).' });
               serverDb.deleteProduct(id);
               return send(200, { success: true });
             }
@@ -102,7 +109,7 @@ export function viteApiPlugin() {
           }
 
           if (pathOnly === '/api/payments/config' && req.method === 'GET') {
-            return send(200, getPublicPaymentConfig());
+            return send(200, { ...getPublicPaymentConfig(), storage: getStorageStatus() });
           }
 
           if (pathOnly === '/api/payments/pix' && req.method === 'POST') {
@@ -269,7 +276,7 @@ export function viteApiPlugin() {
           }
 
           if (pathOnly === '/api/subscriptions/activate' && req.method === 'POST') {
-            if (!isStaff) return send(403, { error: 'Acesso restrito à administração.' });
+            if (!isAdmin) return send(403, { error: 'Acesso exclusivo da administradora (Dona da Loja).' });
             const body = await readBody();
             if (!body?.customerId) return send(400, { error: 'ID do cliente é obrigatório.' });
             const updated = serverDb.activateSubscription(body.customerId, body?.plan || 'mensal');
@@ -297,7 +304,7 @@ export function viteApiPlugin() {
           if (pathOnly === '/api/settings') {
             if (req.method === 'GET') return send(200, serverDb.getSettings());
             if (req.method === 'PUT' || req.method === 'POST') {
-              if (!isStaff) return send(403, { error: 'Acesso restrito.' });
+              if (!isAdmin) return send(403, { error: 'Acesso exclusivo da administradora (Dona da Loja).' });
               return send(200, serverDb.saveSettings(await readBody()));
             }
           }
@@ -321,19 +328,20 @@ export function viteApiPlugin() {
           }
 
           if (pathOnly === '/api/users') {
-            if (!isStaff) return send(403, { error: 'Acesso restrito.' });
+            if (!isAdmin) return send(403, { error: 'Acesso exclusivo da administradora (Dona da Loja).' });
             if (req.method === 'GET') return send(200, serverDb.getUsers());
             if (req.method === 'POST') return send(201, serverDb.saveUser(await readBody()));
           }
 
           if (pathOnly.startsWith('/api/users/') && req.method === 'DELETE') {
-            if (!isStaff) return send(403, { error: 'Acesso restrito.' });
-            serverDb.deleteUser(decodeURIComponent(parts[3] || ''));
+            if (!isAdmin) return send(403, { error: 'Acesso exclusivo da administradora (Dona da Loja).' });
+            const result = serverDb.deleteUser(decodeURIComponent(parts[3] || ''), authUser?.id);
+            if (result?.error) return send(result.status || 400, { error: result.error });
             return send(200, { success: true });
           }
 
           if (pathOnly === '/api/reset' && req.method === 'POST') {
-            if (!isStaff) return send(403, { error: 'Acesso restrito.' });
+            if (!isAdmin) return send(403, { error: 'Acesso exclusivo da administradora (Dona da Loja).' });
             return send(200, { success: true, bundle: serverDb.resetDemoData() });
           }
 
