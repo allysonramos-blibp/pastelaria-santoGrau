@@ -13,6 +13,7 @@ const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTI
 const bundledStorageDir = path.join(__dirname, 'storage');
 const bundledDbFile = path.join(bundledStorageDir, 'database.json');
 const storageDir = isServerless ? path.join('/tmp', 'um-minuto-storage') : bundledStorageDir;
+const filesDir = path.join(storageDir, 'files');
 const dbFile = path.join(storageDir, 'database.json');
 
 const DATABASE_URL =
@@ -57,6 +58,141 @@ let pgPool = null;
 let pgInitialized = false;
 let pgInitPromise = null;
 let lastPgWritePromise = Promise.resolve();
+let lastPgWriteError = null;
+let lastPgError = null;
+let lastSyncTs = 0;
+let syncInFlightPromise = null;
+
+function sanitizePgError(err) {
+  const msg = String(err?.message || err || 'Erro de conexão com o banco de dados.');
+  if (/exceeded the quota|quota|limit/i.test(msg)) {
+    return 'Limite/cota gratuita do banco Postgres atingida no provedor (ex.: Neon).';
+  }
+  return msg.replace(/postgres(?:ql)?:\/\/[^\s]+/gi, 'postgresql://***').slice(0, 200);
+}
+
+function safeFileId(productId) {
+  return String(productId || 'file').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+}
+
+function ensureFilesDir() {
+  if (!fs.existsSync(filesDir)) {
+    fs.mkdirSync(filesDir, { recursive: true });
+  }
+}
+
+function writeLocalStoredFile(productId, fileDataUrl) {
+  ensureFilesDir();
+  const filePath = path.join(filesDir, `${safeFileId(productId)}.dat`);
+  if (!fileDataUrl) {
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    return;
+  }
+  fs.writeFileSync(filePath, String(fileDataUrl), 'utf-8');
+}
+
+function readLocalStoredFile(productId) {
+  const filePath = path.join(filesDir, `${safeFileId(productId)}.dat`);
+  if (fs.existsSync(filePath)) {
+    return fs.readFileSync(filePath, 'utf-8');
+  }
+  return '';
+}
+
+function queuePgWrite(taskFn) {
+  lastPgWriteError = null;
+  lastPgWritePromise = lastPgWritePromise
+    .catch(() => undefined)
+    .then(async () => {
+      try {
+        await taskFn();
+        lastPgError = null;
+        lastSyncTs = Date.now();
+      } catch (err) {
+        const cleanErr = sanitizePgError(err);
+        lastPgError = cleanErr;
+        lastPgWriteError = cleanErr;
+        console.warn('Erro ao gravar no Postgres:', cleanErr);
+        throw new Error(cleanErr);
+      }
+    });
+  return lastPgWritePromise;
+}
+
+function saveStoredFile(productId, fileName, fileDataUrl) {
+  writeLocalStoredFile(productId, fileDataUrl);
+  if (pgPool && pgInitialized) {
+    if (!fileDataUrl) {
+      queuePgWrite(() =>
+        pgPool.query('DELETE FROM um_minuto_files WHERE product_id = $1', [productId])
+      );
+    } else {
+      queuePgWrite(() =>
+        pgPool.query(
+          `INSERT INTO um_minuto_files (product_id, file_name, file_data_url, updated_at)
+           VALUES ($1, $2, $3, NOW())
+           ON CONFLICT (product_id) DO UPDATE
+             SET file_name = $2, file_data_url = $3, updated_at = NOW()`,
+          [productId, String(fileName || '').slice(0, 250), String(fileDataUrl)]
+        )
+      );
+    }
+  }
+}
+
+async function readStoredFile(productId) {
+  if (pgPool && pgInitialized) {
+    try {
+      const res = await pgPool.query(
+        'SELECT file_data_url FROM um_minuto_files WHERE product_id = $1',
+        [productId]
+      );
+      if (res.rows[0]?.file_data_url) {
+        return res.rows[0].file_data_url;
+      }
+    } catch (err) {
+      lastPgError = sanitizePgError(err);
+      console.warn('Erro ao ler PDF no Postgres:', lastPgError);
+    }
+  }
+  return readLocalStoredFile(productId);
+}
+
+async function migrateInlineFilesOutOfCatalog(data) {
+  if (!data || !Array.isArray(data.products)) return false;
+  let migrated = false;
+  for (const prod of data.products) {
+    if (prod && typeof prod.fileDataUrl === 'string' && prod.fileDataUrl.length > 0) {
+      const inlineData = prod.fileDataUrl;
+      writeLocalStoredFile(prod.id, inlineData);
+      if (pgPool && pgInitialized) {
+        await pgPool.query(
+          `INSERT INTO um_minuto_files (product_id, file_name, file_data_url, updated_at)
+           VALUES ($1, $2, $3, NOW())
+           ON CONFLICT (product_id) DO UPDATE
+             SET file_name = $2, file_data_url = $3, updated_at = NOW()`,
+          [prod.id, String(prod.fileName || '').slice(0, 250), inlineData]
+        );
+      }
+      prod.hasStoredFile = true;
+      delete prod.fileDataUrl;
+      migrated = true;
+    }
+  }
+  if (migrated) {
+    ensureDb();
+    fs.writeFileSync(dbFile, JSON.stringify(data, null, 2), 'utf-8');
+    if (pgPool && pgInitialized) {
+      await pgPool.query(
+        `INSERT INTO um_minuto_store (id, data, updated_at)
+         VALUES ('catalog', $1, NOW())
+         ON CONFLICT (id) DO UPDATE SET data = $1, updated_at = NOW()`,
+        [data]
+      );
+    }
+  }
+  return migrated;
+}
 
 function initPostgresPool() {
   if (!DATABASE_URL) return Promise.resolve();
@@ -68,7 +204,8 @@ function initPostgresPool() {
       pgPool = new Pool({
         connectionString: DATABASE_URL,
         ssl: { rejectUnauthorized: false },
-        connectionTimeoutMillis: 8000,
+        connectionTimeoutMillis: 12000,
+        max: isServerless ? 3 : 8,
       });
     }
     pgInitPromise = pgPool
@@ -78,29 +215,42 @@ function initPostgresPool() {
           data JSONB NOT NULL,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS um_minuto_files (
+          product_id VARCHAR(120) PRIMARY KEY,
+          file_name VARCHAR(255),
+          file_data_url TEXT NOT NULL,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
       `)
       .then(async () => {
         pgInitialized = true;
+        lastPgError = null;
         const res = await pgPool.query('SELECT data FROM um_minuto_store WHERE id = $1', ['catalog']);
         if (res.rowCount === 0) {
           const initial = readDb();
+          await migrateInlineFilesOutOfCatalog(initial);
           await pgPool.query(
             'INSERT INTO um_minuto_store (id, data) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING',
             ['catalog', initial]
           );
         } else if (res.rows[0]?.data) {
+          const loaded = res.rows[0].data;
+          await migrateInlineFilesOutOfCatalog(loaded);
           ensureDb();
-          fs.writeFileSync(dbFile, JSON.stringify(res.rows[0].data, null, 2), 'utf-8');
+          fs.writeFileSync(dbFile, JSON.stringify(loaded, null, 2), 'utf-8');
         }
+        lastSyncTs = Date.now();
       })
       .catch((err) => {
-        console.warn('PostgreSQL indisponível. Usando banco servidor JSON:', err.message);
+        lastPgError = sanitizePgError(err);
+        console.warn('PostgreSQL indisponível. Usando banco servidor JSON:', lastPgError);
         pgInitialized = false;
         pgInitPromise = null;
       });
     return pgInitPromise;
   } catch (err) {
-    console.warn('Falha ao inicializar pool Postgres:', err.message);
+    lastPgError = sanitizePgError(err);
+    console.warn('Falha ao inicializar pool Postgres:', lastPgError);
     pgInitPromise = null;
     return Promise.resolve();
   }
@@ -110,28 +260,52 @@ if (DATABASE_URL) {
   initPostgresPool();
 }
 
-export async function ensureDbReady() {
+export async function ensureDbReady(forceRefresh = false) {
   if (DATABASE_URL && !pgInitialized) {
     await initPostgresPool();
   }
-  if (isServerless && pgPool && pgInitialized) {
+  if (!isServerless || !pgPool || !pgInitialized) return;
+
+  // Reuse cached lightweight catalog for 3s on GET reads so parallel requests don't hammer Postgres
+  const cacheFresh = !forceRefresh && Date.now() - lastSyncTs < 3000;
+  if (cacheFresh) return;
+
+  if (syncInFlightPromise) {
+    await syncInFlightPromise;
+    return;
+  }
+
+  syncInFlightPromise = (async () => {
     try {
       const res = await pgPool.query('SELECT data FROM um_minuto_store WHERE id = $1', ['catalog']);
       if (res.rows[0]?.data) {
+        const loaded = res.rows[0].data;
+        await migrateInlineFilesOutOfCatalog(loaded);
         ensureDb();
-        fs.writeFileSync(dbFile, JSON.stringify(res.rows[0].data, null, 2), 'utf-8');
+        fs.writeFileSync(dbFile, JSON.stringify(loaded, null, 2), 'utf-8');
       }
+      lastPgError = null;
+      lastSyncTs = Date.now();
     } catch (err) {
-      console.warn('Aviso ao sincronizar leitura Postgres:', err.message);
+      lastPgError = sanitizePgError(err);
+      console.warn('Aviso ao sincronizar leitura Postgres:', lastPgError);
+      if (/quota|limit/i.test(lastPgError)) {
+        pgInitialized = false;
+      }
+    } finally {
+      syncInFlightPromise = null;
     }
-  }
+  })();
+
+  await syncInFlightPromise;
 }
 
 export async function flushPendingWrites() {
   try {
     await lastPgWritePromise;
-  } catch {
-    // already logged
+    return { ok: true, error: null };
+  } catch (err) {
+    return { ok: false, error: lastPgWriteError || sanitizePgError(err) };
   }
 }
 
@@ -142,6 +316,7 @@ export function getStorageStatus() {
     mode: usingPostgres ? 'postgres' : isServerless ? 'vercel-tmp-ephemeral' : 'local-json',
     isServerless,
     hasDatabaseUrl: Boolean(DATABASE_URL),
+    error: lastPgError,
   };
 }
 
@@ -1026,17 +1201,28 @@ export function readDb() {
 
 export function writeDb(data) {
   ensureDb();
-  fs.writeFileSync(dbFile, JSON.stringify(data, null, 2), 'utf-8');
+  // Never store giant base64 PDF blobs inside the lightweight catalog row
+  const slimData = {
+    ...data,
+    products: Array.isArray(data.products)
+      ? data.products.map((p) => {
+          if (!p || !p.fileDataUrl) return p;
+          const { fileDataUrl: _inline, ...rest } = p;
+          return { ...rest, hasStoredFile: true };
+        })
+      : [],
+  };
+  fs.writeFileSync(dbFile, JSON.stringify(slimData, null, 2), 'utf-8');
 
   if (pgPool && pgInitialized) {
-    lastPgWritePromise = pgPool
-      .query(
+    queuePgWrite(() =>
+      pgPool.query(
         `INSERT INTO um_minuto_store (id, data, updated_at)
          VALUES ('catalog', $1, NOW())
          ON CONFLICT (id) DO UPDATE SET data = $1, updated_at = NOW()`,
-        [data]
+        [slimData]
       )
-      .catch((e) => console.warn('Erro ao sincronizar com Postgres:', e.message));
+    );
   }
 }
 
@@ -1117,12 +1303,12 @@ function normalizeText(value) {
 }
 
 function toPublicProduct(product, includePrivateLinks = false) {
-  const { fileDataUrl, downloadUrl, ...rest } = product;
+  const { fileDataUrl, downloadUrl, hasStoredFile, ...rest } = product;
   const hasBundle = Array.isArray(product.bundleProductIds) && product.bundleProductIds.length > 0;
   return {
     ...rest,
     ...(includePrivateLinks || product.isFree ? { downloadUrl: downloadUrl || '' } : {}),
-    hasCustomFile: Boolean(fileDataUrl || downloadUrl || hasBundle),
+    hasCustomFile: Boolean(hasStoredFile || fileDataUrl || downloadUrl || hasBundle),
   };
 }
 
@@ -1146,7 +1332,7 @@ export const serverDb = {
       .map((p) => toPublicProduct(p, includePrivateLinks));
   },
 
-  getProductFile(productId, authUser = null) {
+  async getProductFile(productId, authUser = null) {
     const db = readDb();
     const allProducts = db.products || [];
     const product = allProducts.find((p) => p.id === productId);
@@ -1185,28 +1371,36 @@ export const serverDb = {
     }
 
     const bundleIds = Array.isArray(product.bundleProductIds) ? product.bundleProductIds : [];
-    const bundleFiles = bundleIds
-      .map((cid) => allProducts.find((p) => p.id === cid))
-      .filter(Boolean)
-      .map((child) => ({
-        productId: child.id,
-        name: child.name,
-        fileName: child.fileName || `${child.slug || 'material'}.pdf`,
-        downloadUrl: child.downloadUrl || '',
-        fileDataUrl: child.fileDataUrl || '',
-      }))
-      .filter((f) => Boolean(f.downloadUrl || f.fileDataUrl));
+    const bundleFiles = [];
+    for (const cid of bundleIds) {
+      const child = allProducts.find((p) => p.id === cid);
+      if (!child) continue;
+      const childDataUrl =
+        child.fileDataUrl || (child.hasStoredFile ? await readStoredFile(child.id) : '');
+      if (child.downloadUrl || childDataUrl) {
+        bundleFiles.push({
+          productId: child.id,
+          name: child.name,
+          fileName: child.fileName || `${child.slug || 'material'}.pdf`,
+          downloadUrl: child.downloadUrl || '',
+          fileDataUrl: childDataUrl,
+        });
+      }
+    }
+
+    const resolvedDataUrl =
+      product.fileDataUrl || (product.hasStoredFile ? await readStoredFile(product.id) : '');
 
     return {
       status: 200,
       fileName: product.fileName || `${product.slug || 'material'}.pdf`,
       downloadUrl: product.downloadUrl || '',
-      fileDataUrl: product.fileDataUrl || '',
+      fileDataUrl: resolvedDataUrl,
       bundleFiles,
     };
   },
 
-  saveProduct(product) {
+  async saveProduct(product) {
     const db = readDb();
     if (!Array.isArray(db.products)) db.products = [];
     if (!Array.isArray(db.deletedProductIds)) db.deletedProductIds = [];
@@ -1250,12 +1444,23 @@ export const serverDb = {
         ? db.products.find((p) => p.id === product.copyFileFromProductId)
         : null;
 
-    const nextFileDataUrl =
-      product.fileDataUrl === ''
-        ? ''
-        : product.fileDataUrl !== undefined
-        ? product.fileDataUrl
-        : prev.fileDataUrl || sourceForCopy?.fileDataUrl || '';
+    let hasStoredFile = Boolean(prev.hasStoredFile || prev.fileDataUrl);
+    const nextFileName = product.fileName || prev.fileName || `${slug || 'material'}.pdf`;
+
+    if (product.fileDataUrl === '') {
+      hasStoredFile = false;
+      saveStoredFile(id, nextFileName, '');
+    } else if (typeof product.fileDataUrl === 'string' && product.fileDataUrl.length > 0) {
+      hasStoredFile = true;
+      saveStoredFile(id, nextFileName, product.fileDataUrl);
+    } else if (sourceForCopy && (sourceForCopy.hasStoredFile || sourceForCopy.fileDataUrl)) {
+      const copiedData =
+        sourceForCopy.fileDataUrl || (await readStoredFile(sourceForCopy.id));
+      if (copiedData) {
+        hasStoredFile = true;
+        saveStoredFile(id, nextFileName, copiedData);
+      }
+    }
 
     const clean = {
       ...prev,
@@ -1263,6 +1468,7 @@ export const serverDb = {
       id,
       name: nextName,
       slug,
+      fileName: nextFileName,
       price: nextPrice,
       originalPrice: nextOriginalPrice,
       isFree: nextIsFree,
@@ -1283,9 +1489,10 @@ export const serverDb = {
         product.downloadUrl !== undefined
           ? String(product.downloadUrl || '').trim()
           : prev.downloadUrl || sourceForCopy?.downloadUrl || '',
-      fileDataUrl: nextFileDataUrl,
+      hasStoredFile,
       createdAt: product.createdAt || prev.createdAt || new Date().toISOString(),
     };
+    delete clean.fileDataUrl;
     delete clean.hasCustomFile;
     delete clean.copyFileFromProductId;
 
@@ -1305,6 +1512,7 @@ export const serverDb = {
     if (!db.deletedProductIds.includes(id)) {
       db.deletedProductIds.push(id);
     }
+    saveStoredFile(id, '', '');
     writeDb(db);
     return true;
   },

@@ -88,7 +88,7 @@ function compressImageFile(file: File, maxDimension = 900): Promise<string> {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.84));
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
       };
       img.src = String(reader.result);
     };
@@ -130,6 +130,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       mode: string;
       isServerless: boolean;
       hasDatabaseUrl: boolean;
+      error?: string | null;
     };
   } | null>(null);
 
@@ -382,7 +383,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       return;
     }
     try {
-      const compressed = await compressImageFile(file, 900);
+      const compressed = await compressImageFile(file, 640);
       setEditingProduct((prev) => (prev ? { ...prev, imageUrl: compressed } : prev));
       notify('Foto da capa carregada!');
     } catch (err) {
@@ -620,11 +621,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {isAdmin && mpConfig?.storage && !mpConfig.storage.persistent && (
         <div className="bg-amber-50 border border-amber-200 text-amber-950 text-xs px-4 py-3.5 rounded-xl space-y-1">
           <div className="font-bold">
-            Banco de dados permanente ainda não conectado no Vercel
+            {mpConfig.storage.hasDatabaseUrl
+              ? 'Banco de dados Postgres temporariamente bloqueado ou indisponível'
+              : 'Banco de dados permanente ainda não conectado no Vercel'}
           </div>
           <p className="leading-relaxed text-amber-900">
-            Sem banco de dados conectado, o Vercel apaga alterações de preços e novos PDFs ao atualizar a página.
-            Para salvar para sempre (grátis): abra seu projeto no <strong>Vercel → aba Storage → Create Database → Neon Postgres → Connect</strong> e clique em <strong>Redeploy</strong>.
+            {mpConfig.storage.hasDatabaseUrl ? (
+              <>
+                {mpConfig.storage.error ||
+                  'Não foi possível conectar ao Postgres configurado em DATABASE_URL.'}{' '}
+                Enquanto o banco não voltar, não faça novas alterações (elas não serão salvas).
+              </>
+            ) : (
+              <>
+                Sem banco de dados conectado, o Vercel apaga alterações de preços e novos PDFs ao atualizar a página.
+                Para salvar para sempre (grátis): abra seu projeto no <strong>Vercel → aba Storage → Create Database → Neon Postgres → Connect</strong> e clique em <strong>Redeploy</strong>.
+              </>
+            )}
           </p>
         </div>
       )}

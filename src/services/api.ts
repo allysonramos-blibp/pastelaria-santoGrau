@@ -122,6 +122,7 @@ export const apiService = {
       mode: string;
       isServerless: boolean;
       hasDatabaseUrl: boolean;
+      error?: string | null;
     };
   }> {
     const res = await fetch('/api/payments/config');

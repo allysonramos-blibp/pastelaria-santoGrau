@@ -66,13 +66,13 @@ export function viteApiPlugin() {
               if (!isStaff) return send(403, { error: 'Acesso restrito.' });
               const body = await readBody();
               if (!body?.name) return send(400, { error: 'Nome obrigatório.' });
-              return send(201, serverDb.saveProduct(body));
+              return send(201, await serverDb.saveProduct(body));
             }
           }
 
           if (pathOnly.startsWith('/api/products/') && parts[4] === 'file' && req.method === 'GET') {
             const id = decodeURIComponent(parts[3] || '');
-            const result = serverDb.getProductFile(id, authUser);
+            const result = await serverDb.getProductFile(id, authUser);
             if (result.error) return send(result.status || 403, { error: result.error });
             return send(200, result);
           }
@@ -82,7 +82,7 @@ export function viteApiPlugin() {
             if (req.method === 'PUT') {
               if (!isStaff) return send(403, { error: 'Acesso restrito.' });
               const body = await readBody();
-              return send(200, serverDb.saveProduct({ ...body, id }));
+              return send(200, await serverDb.saveProduct({ ...body, id }));
             }
             if (req.method === 'DELETE') {
               if (!isAdmin) return send(403, { error: 'Acesso exclusivo da administradora (Dona da Loja).' });

@@ -30,12 +30,32 @@ app.use(express.json({ limit: '15mb' }));
 
 // Ensure Postgres hydration before handling API requests and flush writes on serverless
 app.use('/api', async (req, res, next) => {
+  const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
+  const isReadOnlyPost =
+    req.method === 'POST' &&
+    (req.path === '/auth/login' || req.path === '/coupons/validate');
+  const isMutation = isWrite && !isReadOnlyPost;
   try {
-    await ensureDbReady();
-    if (process.env.VERCEL && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    await ensureDbReady(isMutation);
+    if (process.env.VERCEL && isMutation) {
+      const st = getStorageStatus();
+      if (st.hasDatabaseUrl && !st.persistent) {
+        return res.status(503).json({
+          error: `Banco de dados indisponível: ${st.error || 'não foi possível conectar ao Postgres.'}`,
+        });
+      }
       const originalJson = res.json.bind(res);
       res.json = (body) => {
-        flushPendingWrites().finally(() => originalJson(body));
+        flushPendingWrites().then((result) => {
+          if (!result.ok && res.statusCode >= 200 && res.statusCode < 300) {
+            res.status(503);
+            originalJson({
+              error: `Não foi possível salvar no banco de dados: ${result.error || 'verifique a conexão ou cota do Postgres.'}`,
+            });
+            return;
+          }
+          originalJson(body);
+        });
         return res;
       };
     }
@@ -95,20 +115,22 @@ app.get('/api/products', (req, res) => {
   res.json(serverDb.getProducts(isStaff));
 });
 
-app.get('/api/products/:id/file', (req, res) => {
+app.get('/api/products/:id/file', async (req, res) => {
   const user = verifyAuthToken(req.headers['authorization'] || '');
-  const result = serverDb.getProductFile(req.params.id, user);
+  const result = await serverDb.getProductFile(req.params.id, user);
   if (result.error) return res.status(result.status || 403).json({ error: result.error });
   res.json(result);
 });
 
-app.post('/api/products', requireStaff, (req, res) => {
+app.post('/api/products', requireStaff, async (req, res) => {
   if (!req.body?.name) return res.status(400).json({ error: 'Nome do recurso é obrigatório.' });
-  res.status(201).json(serverDb.saveProduct(req.body));
+  const saved = await serverDb.saveProduct(req.body);
+  res.status(201).json(saved);
 });
 
-app.put('/api/products/:id', requireStaff, (req, res) => {
-  res.json(serverDb.saveProduct({ ...req.body, id: req.params.id }));
+app.put('/api/products/:id', requireStaff, async (req, res) => {
+  const saved = await serverDb.saveProduct({ ...req.body, id: req.params.id });
+  res.json(saved);
 });
 
 app.delete('/api/products/:id', requireAdmin, (req, res) => {
