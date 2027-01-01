@@ -145,6 +145,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [contentsText, setContentsText] = useState('');
   const [bnccText, setBnccText] = useState('');
   const [uploadedFileName, setUploadedFileName] = useState('');
+  const [uploadedFileSize, setUploadedFileSize] = useState('');
+  const [modalError, setModalError] = useState('');
   const [savingProduct, setSavingProduct] = useState(false);
 
   // Coupon form
@@ -273,6 +275,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     );
     setBnccText('');
     setUploadedFileName('');
+    setUploadedFileSize('');
+    setModalError('');
   };
 
   const openEditProduct = (p: Product) => {
@@ -283,6 +287,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setContentsText((p.contents || []).join('\n'));
     setBnccText((p.bnccCodes || []).join(', '));
     setUploadedFileName(p.hasCustomFile ? p.fileName || 'Arquivo anexado' : '');
+    setUploadedFileSize('');
+    setModalError('');
   };
 
   const toggleBundleChild = (childId: string) => {
@@ -323,6 +329,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         ...rest,
         name: `${p.name} (Cópia)`,
         isNew: true,
+        copyFileFromProductId: p.id,
       });
       mergeSavedProduct(saved);
       notify(`"${p.name}" duplicado! Agora você pode editar o novo item.`);
@@ -385,16 +392,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    setModalError('');
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(2).replace('.', ',');
     if (file.size > 3 * 1024 * 1024) {
-      notifyError(
-        'Arquivo maior que 3 MB. Para PDFs grandes, suba no Google Drive e cole o link abaixo (funciona sem limite!).'
-      );
+      const msg = `Este PDF tem ${sizeMb} MB (limite de envio direto: 3 MB). Comprima no iLovePDF para menos de 3 MB ou suba no Google Drive e cole o link abaixo.`;
+      setModalError(msg);
+      notifyError(msg);
       return;
     }
     try {
       const dataUrl = await readFileAsDataUrl(file);
       setUploadedFileName(file.name);
+      setUploadedFileSize(`${sizeMb} MB`);
       setEditingProduct((prev) =>
         prev
           ? {
@@ -404,15 +415,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             }
           : prev
       );
-      notify(`Arquivo "${file.name}" pronto para salvar!`);
+      notify(`Arquivo "${file.name}" (${sizeMb} MB) pronto para salvar!`);
     } catch {
-      notifyError('Erro ao carregar arquivo PDF/ZIP.');
+      const msg = 'Erro ao ler o arquivo PDF/ZIP. Tente novamente ou cole o link do Google Drive.';
+      setModalError(msg);
+      notifyError(msg);
     }
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct?.name?.trim()) return;
+    setModalError('');
     setSavingProduct(true);
     try {
       const priceNum = editingProduct.isFree ? 0 : Math.max(0, Number(editingProduct.price) || 0);
@@ -439,7 +453,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setEditingProduct(null);
       notify('Produto salvo e publicado com sucesso!');
     } catch (err) {
-      notifyError(err instanceof Error ? err.message : 'Erro ao salvar recurso.');
+      const msg = err instanceof Error ? err.message : 'Erro ao salvar recurso.';
+      setModalError(msg);
+      notifyError(msg);
     } finally {
       setSavingProduct(false);
     }
@@ -770,13 +786,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <FolderPlus className="w-2.5 h-2.5" />
                             Pasta ({p.bundleProductIds.length} PDFs)
                           </span>
+                        ) : p.hasCustomFile ? (
+                          <span className="text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
+                            <FileText className="w-2.5 h-2.5" />
+                            PDF/Link pronto
+                          </span>
                         ) : (
-                          p.hasCustomFile && (
-                            <span className="text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
-                              <FileText className="w-2.5 h-2.5" />
-                              PDF/Link pronto
-                            </span>
-                          )
+                          <span className="text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
+                            Sem PDF anexado
+                          </span>
                         )}
                         {p.available === false && (
                           <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">
@@ -1059,7 +1077,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* Tab: Configurações (ADMIN only) */}
       {isAdmin && tab === 'config' && (
         <div className="space-y-4">
-          {/* Mercado Pago Automatic PIX Status Card */}
+          {/* PIX Status Card (Direct Key vs Automatic Mercado Pago) */}
           <div
             className={`rounded-xl border p-5 space-y-2.5 ${
               mpConfig?.mercadopagoConfigured
@@ -1069,27 +1087,37 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display font-bold text-base text-[#0F172A]">
-                Pagamento PIX Automático (Mercado Pago)
+                Pagamento PIX na Loja
               </h3>
               <span
                 className={`text-xs font-semibold px-3 py-1 rounded-lg ${
                   mpConfig?.mercadopagoConfigured
                     ? 'bg-emerald-600 text-white'
+                    : draftSettings.pixKey?.trim()
+                    ? 'bg-[#F5F3FF] text-[#6D28D9] border border-purple-200'
                     : 'bg-amber-100 text-amber-900'
                 }`}
               >
                 {mpConfig?.mercadopagoConfigured
-                  ? 'Conectado — Liberação Automática Ativa'
-                  : 'Aguardando Token no Servidor'}
+                  ? 'PIX Automático Ativo (Mercado Pago)'
+                  : draftSettings.pixKey?.trim()
+                  ? 'PIX por Chave Ativo (Liberação Manual)'
+                  : 'Configure sua Chave PIX abaixo'}
               </span>
             </div>
             <p className="text-xs text-[#475569] leading-relaxed">
-              {mpConfig?.mercadopagoConfigured
-                ? 'Cada pedido gera um QR Code PIX oficial do Mercado Pago e os PDFs são liberados automaticamente em segundos assim que o banco confirmar o pagamento.'
-                : 'Para ativar o QR Code PIX automático, adicione a variável de ambiente MERCADOPAGO_ACCESS_TOKEN (do seu painel Mercado Pago Developers) nas configurações do servidor / Vercel.'}
+              {mpConfig?.mercadopagoConfigured ? (
+                'Cada pedido gera um QR Code PIX oficial do Mercado Pago e os PDFs são liberados automaticamente em segundos assim que o banco confirmar o pagamento.'
+              ) : (
+                <>
+                  <strong className="text-[#0F172A]">Sua Chave PIX abaixo já funciona normalmente!</strong>{' '}
+                  O checkout gera o código PIX Copia e Cola na hora para a cliente pagar e enviar o comprovante no WhatsApp, e você libera na aba <strong>Pedidos</strong>. Se quiser liberação 100% automática sem conferir comprovante, adicione a variável{' '}
+                  <span className="font-mono text-[11px]">MERCADOPAGO_ACCESS_TOKEN</span> nas configurações do Vercel.
+                </>
+              )}
             </p>
             <div className="text-[11px] font-mono bg-[#F8FAFC] border border-slate-200 rounded-lg px-3 py-2 text-[#0F172A] break-all">
-              Webhook Mercado Pago:{' '}
+              Webhook Mercado Pago (opcional):{' '}
               <strong>
                 {mpConfig?.webhookUrl || `${window.location.origin}/api/webhooks/mercadopago`}
               </strong>
@@ -1634,19 +1662,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     Enviar PDF / ZIP (até 3MB)
                     <input
                       type="file"
-                      accept=".pdf,.zip"
+                      accept=".pdf,.zip,application/pdf,application/zip"
                       onChange={handlePdfUpload}
                       className="hidden"
                     />
                   </label>
                   {uploadedFileName && (
-                    <span className="inline-flex items-center gap-1.5 bg-white border border-slate-200 text-[#0F172A] font-semibold px-3 py-1.5 rounded-xl">
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      {uploadedFileName}
+                    <span className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-900 font-semibold px-3 py-1.5 rounded-xl">
+                      <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span className="truncate max-w-[200px] sm:max-w-[280px]">
+                        {uploadedFileName}
+                      </span>
+                      {uploadedFileSize && (
+                        <span className="text-[10px] text-emerald-700 font-medium">
+                          ({uploadedFileSize})
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
                           setUploadedFileName('');
+                          setUploadedFileSize('');
                           setEditingProduct({ ...editingProduct, fileDataUrl: '' });
                         }}
                         className="text-red-500 ml-1"
@@ -1657,6 +1693,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </span>
                   )}
                 </div>
+
+                {modalError && (
+                  <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-[11px] font-semibold text-red-700 leading-relaxed">
+                    {modalError}
+                  </div>
+                )}
+
+                {!uploadedFileName &&
+                  !editingProduct.downloadUrl?.trim() &&
+                  !(editingProduct.bundleProductIds && editingProduct.bundleProductIds.length > 0) && (
+                    <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 leading-relaxed">
+                      <strong>Nenhum PDF ou link anexado ainda.</strong> Anexe um PDF de até 3 MB
+                      acima ou cole o link do Google Drive abaixo para que quem baixar receba o
+                      material completo (em vez da ficha de resumo).
+                    </div>
+                  )}
+
                 <div className="relative">
                   <Link2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
@@ -1799,6 +1852,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm text-[#0F172A] outline-none focus:border-[#6D28D9]"
                 />
               </div>
+
+              {modalError && (
+                <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2.5 text-xs font-semibold text-red-700">
+                  {modalError}
+                </div>
+              )}
 
               <button
                 type="submit"

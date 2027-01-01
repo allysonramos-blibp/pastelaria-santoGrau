@@ -1245,12 +1245,17 @@ export const serverDb = {
           : undefined
         : prev.originalPrice;
 
+    const sourceForCopy =
+      idx < 0 && product.copyFileFromProductId
+        ? db.products.find((p) => p.id === product.copyFileFromProductId)
+        : null;
+
     const nextFileDataUrl =
       product.fileDataUrl === ''
         ? ''
         : product.fileDataUrl !== undefined
         ? product.fileDataUrl
-        : prev.fileDataUrl || '';
+        : prev.fileDataUrl || sourceForCopy?.fileDataUrl || '';
 
     const clean = {
       ...prev,
@@ -1277,11 +1282,12 @@ export const serverDb = {
       downloadUrl:
         product.downloadUrl !== undefined
           ? String(product.downloadUrl || '').trim()
-          : prev.downloadUrl || '',
+          : prev.downloadUrl || sourceForCopy?.downloadUrl || '',
       fileDataUrl: nextFileDataUrl,
       createdAt: product.createdAt || prev.createdAt || new Date().toISOString(),
     };
     delete clean.hasCustomFile;
+    delete clean.copyFileFromProductId;
 
     db.deletedProductIds = db.deletedProductIds.filter((d) => d !== id);
     if (idx >= 0) {

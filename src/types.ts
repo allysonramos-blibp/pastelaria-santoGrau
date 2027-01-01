@@ -50,6 +50,7 @@ export interface Product {
   imageUrl?: string;
   gallery?: string[];
   bundleProductIds?: string[];
+  copyFileFromProductId?: string;
   createdAt?: string;
 }
 

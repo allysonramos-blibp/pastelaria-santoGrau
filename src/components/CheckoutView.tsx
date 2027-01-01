@@ -347,7 +347,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 space-y-2.5 text-center">
                   <p className="text-xs font-semibold text-amber-900 flex items-center justify-center gap-1.5">
                     <Clock className="w-4 h-4 shrink-0" />
-                    A confirmação automática do Mercado Pago ainda está sendo ativada na loja.
+                    Após fazer o PIX, envie o comprovante no WhatsApp para liberação imediata dos seus arquivos:
                   </p>
                   <a
                     href={waUrl}

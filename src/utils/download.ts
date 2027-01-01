@@ -171,12 +171,15 @@ export async function downloadProductKit(product: Product): Promise<void> {
     }
 
     if (custom?.fileDataUrl) {
+      const blob = dataUrlToBlob(custom.fileDataUrl);
+      const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = custom.fileDataUrl;
+      link.href = url;
       link.download = custom.fileName || product.fileName || `${product.slug || 'material'}.pdf`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 15000);
       return;
     }
     if (custom?.downloadUrl) {
